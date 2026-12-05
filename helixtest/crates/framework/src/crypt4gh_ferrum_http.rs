@@ -197,6 +197,35 @@ fn public_key_b64_for_header(priv_blob: &[u8]) -> Result<String> {
     Ok(STANDARD.encode(pk))
 }
 
+/// DRS `GET .../access/{id}` returns JSON `{ "url": "..." }`, not the file.
+/// One follow reaches the byte URL. A second JSON body is left as-is.
+fn drs_access_json_url(body: &[u8]) -> Option<String> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    let url = value.get("url")?.as_str()?.trim();
+    if url.starts_with("https://") || url.starts_with("http://") {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
+fn not_crypt4gh_body(body: &[u8]) -> Option<String> {
+    const MAGIC: &[u8] = b"crypt4gh";
+    if body.len() >= MAGIC.len() && &body[..MAGIC.len()] == MAGIC {
+        return None;
+    }
+    let n = body.len().min(8);
+    let prefix: String = body[..n]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join("");
+    Some(format!(
+        "HTTP body is not a Crypt4GH file ({len} bytes, first {n} bytes {prefix})",
+        len = body.len()
+    ))
+}
+
 fn decrypt_crypt4gh_body(ciphertext: &[u8], priv_blob: &[u8]) -> Result<Vec<u8>> {
     let keys_vec = vec![Keys {
         method: 0,
@@ -279,9 +308,8 @@ pub async fn ferrum_crypt4gh_drs_rewrap(cfg: &TestConfig, client: &HttpClient) -
     };
 
     let resp = match client
-        .inner()
-        .get(&access_url)
-        .header("X-Crypt4GH-Public-Key", pub_b64)
+        .get_builder(&access_url)
+        .header("X-Crypt4GH-Public-Key", pub_b64.clone())
         .send()
         .await
     {
@@ -323,6 +351,59 @@ pub async fn ferrum_crypt4gh_drs_rewrap(cfg: &TestConfig, client: &HttpClient) -
         Ok(b) => b,
         Err(t) => return t,
     };
+
+    let ciphertext = if let Some(next) = drs_access_json_url(&ciphertext) {
+        let followed = match client
+            .get_builder(&next)
+            .header("X-Crypt4GH-Public-Key", &pub_b64)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                return fail(
+                    NAME,
+                    ComplianceLevel::Level3,
+                    TestCategory::Interoperability,
+                    format!("GET byte URL from access JSON failed: {e} — URL={next}"),
+                );
+            }
+        };
+        if !followed.status().is_success() {
+            return fail(
+                NAME,
+                ComplianceLevel::Level3,
+                TestCategory::Interoperability,
+                format!(
+                    "byte URL returned HTTP {} for {} — expected 2xx Crypt4GH body",
+                    followed.status(),
+                    next
+                ),
+            );
+        }
+        match read_body_capped(
+            followed,
+            NAME,
+            ComplianceLevel::Level3,
+            TestCategory::Interoperability,
+        )
+        .await
+        {
+            Ok(b) => b,
+            Err(t) => return t,
+        }
+    } else {
+        ciphertext
+    };
+
+    if let Some(reason) = not_crypt4gh_body(&ciphertext) {
+        return fail(
+            NAME,
+            ComplianceLevel::Level3,
+            TestCategory::Interoperability,
+            reason,
+        );
+    }
 
     let plaintext = match decrypt_crypt4gh_body(&ciphertext, &priv_blob) {
         Ok(p) => p,
@@ -451,8 +532,7 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
     };
 
     let rewrap_resp = match client
-        .inner()
-        .get(&access_url)
+        .get_builder(&access_url)
         .header("X-Crypt4GH-Public-Key", pub_b64)
         .send()
         .await
@@ -489,6 +569,14 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
         Ok(b) => b,
         Err(t) => return t,
     };
+    if let Some(reason) = not_crypt4gh_body(&rewrap_ct) {
+        return fail(
+            NAME,
+            ComplianceLevel::Level3,
+            TestCategory::Checksum,
+            reason,
+        );
+    }
     let rewrap_plain = match decrypt_crypt4gh_body(&rewrap_ct, &priv_blob) {
         Ok(p) => p,
         Err(e) => {
@@ -502,7 +590,7 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
     };
     let hash_rewrap = sha256_bytes(&rewrap_plain);
 
-    let plain_resp = match client.inner().get(&plain_url).send().await {
+    let plain_resp = match client.get_builder(&plain_url).send().await {
         Ok(r) => r,
         Err(e) => {
             return fail(
@@ -554,4 +642,29 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
     }
 
     TestCaseResult::pass(NAME, ComplianceLevel::Level3, TestCategory::Checksum)
+}
+
+#[cfg(test)]
+mod access_json_tests {
+    use super::drs_access_json_url;
+
+    #[test]
+    fn follows_one_https_url_field() {
+        let body =
+            br#"{"url":" https://demo.example/ga4gh/drs/v1/objects/x/stream ","headers":[]}"#;
+        assert_eq!(
+            drs_access_json_url(body).as_deref(),
+            Some("https://demo.example/ga4gh/drs/v1/objects/x/stream")
+        );
+    }
+
+    #[test]
+    fn leaves_a_crypt4gh_body_alone() {
+        assert!(drs_access_json_url(b"crypt4gh\x01\x00").is_none());
+    }
+
+    #[test]
+    fn rejects_a_non_http_url() {
+        assert!(drs_access_json_url(br#"{"url":"file:///tmp/x"}"#).is_none());
+    }
 }
