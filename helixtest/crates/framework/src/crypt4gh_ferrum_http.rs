@@ -157,7 +157,8 @@ fn drs_sha256_plaintext_checksum(drs_object: &Value) -> Option<String> {
     let checksums = drs_object.get("checksums")?.as_array()?;
     for c in checksums {
         let typ = c.get("type")?.as_str()?;
-        if typ.eq_ignore_ascii_case("sha256") {
+        // Ferrum writes the GA4GH hyphenated type `sha-256`.
+        if typ.eq_ignore_ascii_case("sha256") || typ.eq_ignore_ascii_case("sha-256") {
             return c.get("checksum")?.as_str().map(|s| s.to_string());
         }
     }
@@ -533,7 +534,7 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
 
     let rewrap_resp = match client
         .get_builder(&access_url)
-        .header("X-Crypt4GH-Public-Key", pub_b64)
+        .header("X-Crypt4GH-Public-Key", pub_b64.clone())
         .send()
         .await
     {
@@ -568,6 +569,51 @@ pub async fn ferrum_crypt4gh_plain_matches_rewrap(
     {
         Ok(b) => b,
         Err(t) => return t,
+    };
+    // The DRS access method URL is often the access JSON (`{"url":...}`),
+    // not the bytes. Follow once, the same way the rewrap test does.
+    let rewrap_ct = if let Some(next) = drs_access_json_url(&rewrap_ct) {
+        let followed = match client
+            .get_builder(&next)
+            .header("X-Crypt4GH-Public-Key", &pub_b64)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                return fail(
+                    NAME,
+                    ComplianceLevel::Level3,
+                    TestCategory::Checksum,
+                    format!("GET byte URL from access JSON failed: {e} — URL={next}"),
+                );
+            }
+        };
+        if !followed.status().is_success() {
+            return fail(
+                NAME,
+                ComplianceLevel::Level3,
+                TestCategory::Checksum,
+                format!(
+                    "byte URL returned HTTP {} for {} — expected 2xx Crypt4GH body",
+                    followed.status(),
+                    next
+                ),
+            );
+        }
+        match read_body_capped(
+            followed,
+            NAME,
+            ComplianceLevel::Level3,
+            TestCategory::Checksum,
+        )
+        .await
+        {
+            Ok(b) => b,
+            Err(t) => return t,
+        }
+    } else {
+        rewrap_ct
     };
     if let Some(reason) = not_crypt4gh_body(&rewrap_ct) {
         return fail(
