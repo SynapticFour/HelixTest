@@ -50,10 +50,20 @@ jobs:
         run: |
           mkdir -p dist
           BIN=target/release/helixtest
-          if [ -f target/release/helixtest.exe ]; then BIN=target/release/helixtest.exe; fi
+          NAME=helixtest
+          if [ -f target/release/helixtest.exe ]; then BIN=target/release/helixtest.exe; NAME=helixtest.exe; fi
           cp "$BIN" "dist/${{ matrix.asset }}"
           chmod +x "dist/${{ matrix.asset }}" || true
-          (cd dist && shasum -a 256 "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256")
+          # The archive extracts the binary and profiles/ side by side.
+          # The binary reads that profiles directory. A bare binary still
+          # falls back to the path compiled into a cargo build.
+          STAGE="dist/stage/${{ matrix.asset }}"
+          mkdir -p "$STAGE"
+          cp "$BIN" "$STAGE/$NAME"
+          chmod +x "$STAGE/$NAME" || true
+          cp -a helixtest/profiles "$STAGE/profiles"
+          tar -C dist/stage -czf "dist/${{ matrix.asset }}.tar.gz" "${{ matrix.asset }}"
+          (cd dist && shasum -a 256 "${{ matrix.asset }}" "${{ matrix.asset }}.tar.gz" > "${{ matrix.asset }}.sha256")
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
