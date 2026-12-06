@@ -21,6 +21,8 @@ cargo install --git https://github.com/SynapticFour/HelixTest.git \
 
 Attach missing assets: Actions → **Release binaries** → `workflow_dispatch` with tag `v0.1.4`. `cargo binstall` is not published.
 
+The `*.tar.gz` asset extracts the binary and `profiles/` in one directory. The binary reads that `profiles/` directory. `HELIXTEST_ROOT` overrides it. A bare binary from a build on this checkout still uses the path compiled into it. A bare binary built on a GitHub runner does not contain that runner path on your machine.
+
 ## One URL, one report
 
 ```bash

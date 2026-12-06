@@ -59,20 +59,76 @@ pub fn percent_encode_path_segment(s: &str) -> String {
     out
 }
 
-/// Directory containing `profiles/` and `test-data/` (the `helixtest/` tree).
-/// `CARGO_MANIFEST_DIR` is `helixtest/crates/<crate>`.
-pub fn helixtest_root() -> Result<PathBuf> {
+fn directory_has_profiles(dir: &Path) -> bool {
+    dir.join("profiles").is_dir()
+}
+
+/// Walk `start` and its parents for a directory that contains `profiles/`.
+fn root_beside(start: &Path) -> Option<PathBuf> {
+    let mut current = Some(start.to_path_buf());
+    for _ in 0..8 {
+        let Some(dir) = current else {
+            break;
+        };
+        if directory_has_profiles(&dir) {
+            return Some(dir);
+        }
+        current = dir.parent().map(|parent| parent.to_path_buf());
+    }
+    None
+}
+
+fn compiled_helixtest_root() -> Option<PathBuf> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     manifest
         .parent()
-        .and_then(|p| p.parent())
-        .map(|p| p.to_path_buf())
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "cannot resolve helixtest root from CARGO_MANIFEST_DIR={}",
-                manifest.display()
-            )
-        })
+        .and_then(|parent| parent.parent())
+        .map(|dir| dir.to_path_buf())
+        .filter(|dir| directory_has_profiles(dir))
+}
+
+/// `explicit` is `HELIXTEST_ROOT`. `executable` is the CLI path.
+/// A release archive extracts `helixtest` and `profiles/` in one directory.
+/// The path compiled into a `cargo build` is the fallback for this checkout.
+pub fn resolve_helixtest_root(
+    explicit: Option<&Path>,
+    executable: Option<&Path>,
+) -> Result<PathBuf> {
+    if let Some(dir) = explicit {
+        if directory_has_profiles(dir) {
+            return Ok(dir.to_path_buf());
+        }
+        return Err(anyhow::anyhow!(
+            "HELIXTEST_ROOT={} has no profiles directory",
+            dir.display()
+        ));
+    }
+    if let Some(exe) = executable {
+        if let Some(parent) = exe.parent() {
+            if let Some(found) = root_beside(parent) {
+                return Ok(found);
+            }
+        }
+    }
+    compiled_helixtest_root().ok_or_else(|| {
+        anyhow::anyhow!(
+            "cannot find profiles next to the executable or under the compiled helixtest tree"
+        )
+    })
+}
+
+/// Directory containing `profiles/` and `test-data/` (the `helixtest/` tree).
+pub fn helixtest_root() -> Result<PathBuf> {
+    let explicit = std::env::var("HELIXTEST_ROOT").ok().and_then(|raw| {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(trimmed))
+        }
+    });
+    let executable = std::env::current_exe().ok();
+    resolve_helixtest_root(explicit.as_deref(), executable.as_deref())
 }
 
 pub fn profiles_dir() -> Result<PathBuf> {
@@ -86,4 +142,33 @@ pub fn test_data_dir() -> Result<PathBuf> {
 /// Level 0: the spec path answered. 2xx or 401 (auth required). 404/405 fail.
 pub fn level0_reachable_ok(status: reqwest::StatusCode) -> bool {
     status.is_success() || status.as_u16() == 401
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn explicit_root_must_contain_profiles() {
+        let root = std::env::temp_dir().join(format!("ht-root-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("profiles")).unwrap();
+        let found = resolve_helixtest_root(Some(&root), None).unwrap();
+        assert_eq!(found, root);
+        fs::remove_dir_all(&root).unwrap();
+        let err = resolve_helixtest_root(Some(&root), None).unwrap_err();
+        assert!(err.to_string().contains("profiles"));
+    }
+
+    #[test]
+    fn profiles_beside_the_executable_are_used() {
+        let root = std::env::temp_dir().join(format!("ht-exe-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("profiles")).unwrap();
+        let exe = root.join("helixtest");
+        let found = resolve_helixtest_root(None, Some(&exe)).unwrap();
+        assert_eq!(found, root);
+        fs::remove_dir_all(&root).unwrap();
+    }
 }
