@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::util::sha256_file;
+use std::iter;
+
 use age::secrecy::SecretString;
 use age::{Decryptor, Encryptor};
 use anyhow::{Context, Result};
@@ -10,7 +12,7 @@ use std::path::Path;
 pub fn encrypt_file<P: AsRef<Path>>(input: P, output: P, passphrase: &str) -> Result<String> {
     let input_path = input.as_ref();
     let output_path = output.as_ref();
-    let pass = SecretString::new(passphrase.to_owned());
+    let pass = SecretString::from(passphrase.to_owned());
 
     let encryptor = Encryptor::with_user_passphrase(pass);
     let mut output_file = File::create(output_path)?;
@@ -27,12 +29,12 @@ pub fn decrypt_file<P: AsRef<Path>>(input: P, output: P, passphrase: &str) -> Re
     let input_path = input.as_ref();
     let output_path = output.as_ref();
     let file = File::open(input_path)?;
-    let decryptor = match Decryptor::new(file)? {
-        Decryptor::Passphrase(d) => d,
-        _ => anyhow::bail!("Unsupported AGE decryptor type"),
-    };
-    let pass = SecretString::new(passphrase.to_owned());
-    let mut reader = decryptor.decrypt(&pass, None::<u8>)?;
+    let decryptor = Decryptor::new(file)?;
+    if !decryptor.is_scrypt() {
+        anyhow::bail!("Unsupported AGE decryptor type");
+    }
+    let pass = SecretString::from(passphrase.to_owned());
+    let mut reader = decryptor.decrypt(iter::once(&age::scrypt::Identity::new(pass) as _))?;
     let mut out = File::create(output_path)?;
     std::io::copy(&mut reader, &mut out)?;
     sha256_file(output_path)
@@ -45,12 +47,12 @@ pub fn decrypt_partial<P: AsRef<Path>>(
 ) -> Result<Vec<u8>> {
     let input_path = input.as_ref();
     let file = File::open(input_path)?;
-    let decryptor = match Decryptor::new(file)? {
-        Decryptor::Passphrase(d) => d,
-        _ => anyhow::bail!("Unsupported AGE decryptor type"),
-    };
-    let pass = SecretString::new(passphrase.to_owned());
-    let mut reader = decryptor.decrypt(&pass, None::<u8>)?;
+    let decryptor = Decryptor::new(file)?;
+    if !decryptor.is_scrypt() {
+        anyhow::bail!("Unsupported AGE decryptor type");
+    }
+    let pass = SecretString::from(passphrase.to_owned());
+    let mut reader = decryptor.decrypt(iter::once(&age::scrypt::Identity::new(pass) as _))?;
     let mut buf = vec![0u8; num_bytes];
     let n = reader.read(&mut buf)?;
     buf.truncate(n);

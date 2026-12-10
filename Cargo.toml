@@ -10,6 +10,7 @@ members = [
     "helixtest/crates/crypt4gh-tests",
     "helixtest/crates/cli",
 ]
+exclude = ["third_party/crypt4gh"]
 
 [workspace.package]
 edition = "2021"
@@ -33,7 +34,7 @@ url = "2"
 futures = "0.3"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
-age = { version = "0.10", features = ["async"] }
+age = { version = "0.13", features = ["async"] }
 assert_cmd = "2"
 tempfile = "3"
 tokio-retry = "0.3"
