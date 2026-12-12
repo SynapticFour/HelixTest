@@ -21,7 +21,7 @@ For a team that runs that service and wants the check from outside it.
 - It does not start Ferrum, ga4gh-infra, or any other server.
 - Runs in October 2026 against other vendors' servers showed that dedicated profiles are needed. No comparison or ranking follows, and they are not evidence that an implementation conforms. Registry: HELIXTEST-COMPARE-001. The write-up is [docs/third-party-targets.md](docs/third-party-targets.md).
 - Profiles for servers from other vendors are in progress. Registry: HELIX-OPEN-001. `profiles/ga4gh-drs.toml` on this branch only selects DRS checks.
-- The latest published tag is `v0.1.4`; `git rev-parse v0.1.4^{commit}` prints its commit. The tag is the release lineage. The default branch can be ahead of it.
+- The latest published tag is `v0.1.7`. This default branch is four commits after that tag. The tag is the release lineage.
 - MII and KDS checks live in Ferrum and Ferrum-Lab-Kit. This suite stays on GA4GH interfaces.
 - This page describes technical behaviour. It is not legal advice and it does not by itself provide a regulatory certificate.
 
