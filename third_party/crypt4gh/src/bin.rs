@@ -81,7 +81,7 @@ fn retrieve_private_key(sk: Option<PathBuf>, generate: bool) -> Result<Vec<u8>, 
 
 	if generate && seckey_path.is_none() {
 		let skey = keys::generate_private_key();
-		log::info!("Generating Private Key: {:02x?}", skey.iter().format(""));
+		log::info!("Generating a private key ({} bytes)", skey.len());
 		Ok(skey)
 	}
 	else {
