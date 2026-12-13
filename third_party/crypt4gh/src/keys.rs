@@ -13,15 +13,15 @@ use std::io::{BufRead, BufReader, Cursor, Read, Write};
 use std::path::Path;
 use std::sync::Once;
 
-use aes::cipher::{block_padding::NoPadding, BlockDecryptMut};
+use aes::cipher::{BlockDecryptMut, block_padding::NoPadding};
 use aes::{Aes128, Aes192, Aes256};
 use bcrypt_pbkdf::bcrypt_pbkdf;
 use cbc::Decryptor as CbcDecryptor;
-use ctr::cipher::{KeyIvInit, StreamCipher};
 use ctr::Ctr64BE;
+use ctr::cipher::{KeyIvInit, StreamCipher};
 use itertools::Itertools;
 use lazy_static::lazy_static;
-use scrypt::{scrypt, Params as ScryptParams};
+use scrypt::{Params as ScryptParams, scrypt};
 use sodiumoxide::crypto::aead::chacha20poly1305_ietf;
 use sodiumoxide::randombytes::randombytes;
 
@@ -126,8 +126,8 @@ fn derive_key(
 
 	match alg {
 		"scrypt" => {
-			let params = ScryptParams::new(14, 8, 1, dklen)
-				.map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
+			let params =
+				ScryptParams::new(14, 8, 1, dklen).map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
 			scrypt(
 				passphrase.as_bytes(),
 				&salt.unwrap_or_else(|| {
@@ -178,8 +178,7 @@ fn parse_c4gh_private_key(
 
 	if kdfname == "none" {
 		log::debug!("Not Encrypted");
-	}
-	else {
+	} else {
 		kdfoptions = decode_string_c4gh(&mut stream)?;
 		rounds = Some(u32::from_be_bytes([
 			kdfoptions[0],
@@ -210,14 +209,15 @@ fn parse_c4gh_private_key(
 	let passphrase = callback()?;
 
 	let shared_key = derive_key(&kdfname, &passphrase, salt, rounds, 32)?;
-	log::debug!("Shared Key: {:02x?}", shared_key.iter().format(""));
 	log::debug!("Nonce: {:02x?}", &private_data[0..12].iter().format(""));
 
 	let nonce = chacha20poly1305_ietf::Nonce::from_slice(&private_data[0..12]).ok_or(Crypt4GHError::NoNonce)?;
 	let key = chacha20poly1305_ietf::Key::from_slice(&shared_key).ok_or(Crypt4GHError::BadKey)?;
 	let encrypted_data = &private_data[12..];
 
-	Ok(chacha20poly1305_ietf::seal(encrypted_data, None, &nonce, &key))
+	// Decrypt and check the Poly1305 tag. `seal` encrypts again, so a wrong
+	// passphrase returned a key and never failed the tag.
+	chacha20poly1305_ietf::open(encrypted_data, None, &nonce, &key).map_err(|_| Crypt4GHError::InvalidKeyFormat)
 }
 
 fn parse_ssh_private_key(
@@ -243,8 +243,7 @@ fn parse_ssh_private_key(
 		"bcrypt" => {
 			if ciphername.as_str() == "none" {
 				return Err(Crypt4GHError::InvalidSSHKey);
-			}
-			else {
+			} else {
 				// Get salt
 				let mut kdfoptions_cursor = Cursor::new(kdfoptions);
 				salt = Some(decode_string_ssh(&mut kdfoptions_cursor)?);
@@ -291,8 +290,7 @@ fn parse_ssh_private_key(
 	if ciphername == "none" {
 		// No need to unpad
 		get_skpk_from_decrypted_private_blob(&private_ciphertext)
-	}
-	else {
+	} else {
 		// Encrypted
 		assert!(salt.is_some() && rounds.is_some());
 
@@ -302,7 +300,6 @@ fn parse_ssh_private_key(
 		log::debug!("Derived Key len: {}", dklen);
 
 		let derived_key = derive_key(&kdfname, &passphrase, salt, rounds, dklen)?;
-		log::debug!("Derived Key: {:02x?}", derived_key.iter().format(""));
 
 		let private_data = decipher(&ciphername, &derived_key, &private_ciphertext)?;
 		get_skpk_from_decrypted_private_blob(&private_data)
@@ -321,7 +318,7 @@ fn decipher(ciphername: &str, data: &[u8], private_ciphertext: &[u8]) -> Result<
 	let key = &data[..*keylen as usize];
 	let iv = &data[*keylen as usize..];
 
-	log::debug!("Decryption Key ({}): {:02x?}", key.len(), key);
+	log::debug!("Decryption key length: {}", key.len());
 	log::debug!("IV ({}): {:02x?}", iv.len(), iv.iter().format(""));
 
 	let mut output = private_ciphertext.to_vec();
@@ -404,15 +401,15 @@ fn get_skpk_from_decrypted_private_blob(blob: &[u8]) -> Result<([u8; 32], [u8; 3
 	decode_string_ssh(&mut stream)?; // ignore pubkey
 
 	let skpk = decode_string_ssh(&mut stream)?;
-	log::debug!("Private Key blob: {:02x?}", skpk.iter().format(""));
+	log::debug!("Private key blob length: {}", skpk.len());
 	assert!(skpk.len() == 64, "The length of the private key blob must be 64");
 
 	let (sk, pk) = skpk.split_at(32);
-	log::debug!("ed25519 sk: {:02x?}", sk.iter().format(""));
+	log::debug!("ed25519 secret length: {}", sk.len());
 	log::debug!("ed25519 pk: {:02x?}", pk.iter().format(""));
 
 	let seckey = convert_ed25519_sk_to_curve25519(sk)?;
-	log::debug!("x25519 sk: {:02x?}", seckey.iter().format(""));
+	log::debug!("x25519 secret length: {}", seckey.len());
 
 	let pubkey = convert_ed25519_pk_to_curve25519(pk)?;
 	log::debug!("x25519 pk: {:02x?}", pubkey.iter().format(""));
@@ -438,8 +435,7 @@ pub fn get_private_key(
 			.read_exact(&mut [0_u8; C4GH_MAGIC_WORD.len()])
 			.map_err(|e| Crypt4GHError::ReadMagicWord(e.into()))?;
 		parse_c4gh_private_key(stream, callback)
-	}
-	else if data.starts_with(SSH_MAGIC_WORD) {
+	} else if data.starts_with(SSH_MAGIC_WORD) {
 		log::info!("Loading an OpenSSH private key");
 		let mut stream = BufReader::new(data.as_slice());
 		stream
@@ -447,8 +443,7 @@ pub fn get_private_key(
 			.map_err(|e| Crypt4GHError::ReadMagicWord(e.into()))?;
 		let (seckey, pubkey) = parse_ssh_private_key(stream, callback)?;
 		Ok(vec![seckey, pubkey].concat())
-	}
-	else {
+	} else {
 		Err(Crypt4GHError::InvalidKeyFormat)
 	}
 }
@@ -515,8 +510,7 @@ fn convert_ed25519_pk_to_curve25519(ed25519_pk: &[u8]) -> Result<[u8; 32], Crypt
 		unsafe { libsodium_sys::crypto_sign_ed25519_pk_to_curve25519(curve_pk.as_mut_ptr(), ed25519_pk.as_ptr()) == 0 };
 	if ok {
 		Ok(curve_pk)
-	}
-	else {
+	} else {
 		Err(Crypt4GHError::ConversionFailed)
 	}
 }
@@ -527,8 +521,7 @@ fn convert_ed25519_sk_to_curve25519(ed25519_sk: &[u8]) -> Result<[u8; 32], Crypt
 		unsafe { libsodium_sys::crypto_sign_ed25519_sk_to_curve25519(curve_sk.as_mut_ptr(), ed25519_sk.as_ptr()) == 0 };
 	if ok {
 		Ok(curve_sk)
-	}
-	else {
+	} else {
 		Err(Crypt4GHError::ConversionFailed)
 	}
 }
@@ -566,7 +559,7 @@ pub fn generate_keys(
 	comment: Option<String>,
 ) -> Result<(), Crypt4GHError> {
 	let skpk = generate_private_key();
-	log::debug!("Private Key: {:02x?}", skpk.iter().format(""));
+	log::debug!("Private key length: {}", skpk.len());
 
 	// Public key permissions (read & write)
 	let mut pk_file = File::create(pubkey).expect("Unable to create public key file");
@@ -587,11 +580,7 @@ pub fn generate_keys(
 	// Write secret key
 	let passphrase = passphrase_callback().unwrap();
 	let sk_encrypted = encode_private_key(sk, &passphrase, comment)?;
-	log::debug!(
-		"Encoded Private Key ({}): {:02x?}",
-		sk_encrypted.len(),
-		sk.iter().format("")
-	);
+	log::debug!("Encoded private key length: {}", sk_encrypted.len());
 	sk_file.write_all(b"-----BEGIN CRYPT4GH PRIVATE KEY-----\n").unwrap();
 	sk_file.write_all(base64::encode(sk_encrypted).as_bytes()).unwrap();
 	sk_file.write_all(b"\n-----END CRYPT4GH PRIVATE KEY-----\n").unwrap();
@@ -624,8 +613,7 @@ fn encode_private_key(skpk: &[u8], passphrase: &str, comment: Option<String>) ->
 			},
 		]
 		.concat()
-	}
-	else {
+	} else {
 		let kdfname = "scrypt";
 		let (salt_size, rounds) = get_kdf(kdfname)?;
 		let salt = randombytes(salt_size);
@@ -635,7 +623,6 @@ fn encode_private_key(skpk: &[u8], passphrase: &str, comment: Option<String>) ->
 		let key = chacha20poly1305_ietf::Key::from_slice(&derived_key).unwrap();
 		let encrypted_key = chacha20poly1305_ietf::seal(skpk, None, &nonce, &key);
 
-		log::debug!("Derived Key: {:02x?}", derived_key.iter().format(""));
 		log::debug!("Salt: {:02x?}", salt.iter().format(""));
 		log::debug!("Nonce: {:02x?}", nonce.0.to_vec().iter().format(""));
 
@@ -669,4 +656,27 @@ pub fn get_public_key_from_private_key(sk: &[u8]) -> Result<Vec<u8>, Crypt4GHErr
 		sodiumoxide::crypto::scalarmult::Scalar::from_slice(&sk[0..32]).ok_or(Crypt4GHError::ReadPublicKeyError)?;
 	let pubkey = sodiumoxide::crypto::scalarmult::scalarmult_base(&scalar).0;
 	Ok(pubkey.to_vec())
+}
+
+#[cfg(test)]
+mod passphrase_tag {
+	use super::*;
+	use std::fs;
+
+	#[test]
+	fn right_passphrase_round_trips_and_wrong_passphrase_is_rejected() {
+		let dir = std::env::temp_dir().join(format!("c4gh-pass-{}", std::process::id()));
+		let _ = fs::remove_dir_all(&dir);
+		fs::create_dir_all(&dir).unwrap();
+		let sk_path = dir.join("k.sec");
+		let pk_path = dir.join("k.pub");
+		generate_keys(&sk_path, &pk_path, || Ok("correct-pass".to_string()), None).unwrap();
+		let sk = get_private_key(&sk_path, || Ok("correct-pass".to_string())).unwrap();
+		assert_eq!(sk.len(), 32);
+		let again = get_private_key(&sk_path, || Ok("correct-pass".to_string())).unwrap();
+		assert_eq!(sk, again);
+		assert_eq!(get_public_key_from_private_key(&sk).unwrap().len(), 32);
+		assert!(get_private_key(&sk_path, || Ok("wrong-pass".to_string())).is_err());
+		let _ = fs::remove_dir_all(&dir);
+	}
 }
