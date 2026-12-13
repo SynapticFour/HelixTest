@@ -63,14 +63,21 @@ fn directory_has_profiles(dir: &Path) -> bool {
     dir.join("profiles").is_dir()
 }
 
-/// Walk `start` and its parents for a directory that contains `profiles/`.
-fn root_beside(start: &Path) -> Option<PathBuf> {
-    let mut current = Some(start.to_path_buf());
+/// A HelixTest tree, not just any directory with `profiles/`. Ferrum and other
+/// repositories that clone HelixTest inside their own checkout have a
+/// `profiles/` directory of their own.
+fn is_helixtest_root(dir: &Path) -> bool {
+    dir.join("profiles").join("generic.toml").is_file()
+}
+
+/// Walk the parents of `start` for a HelixTest tree.
+fn root_above(start: &Path) -> Option<PathBuf> {
+    let mut current = start.parent().map(|parent| parent.to_path_buf());
     for _ in 0..8 {
         let Some(dir) = current else {
             break;
         };
-        if directory_has_profiles(&dir) {
+        if is_helixtest_root(&dir) {
             return Some(dir);
         }
         current = dir.parent().map(|parent| parent.to_path_buf());
@@ -103,14 +110,21 @@ pub fn resolve_helixtest_root(
             dir.display()
         ));
     }
-    if let Some(exe) = executable {
-        if let Some(parent) = exe.parent() {
-            if let Some(found) = root_beside(parent) {
-                return Ok(found);
-            }
+    let exe_dir = executable.and_then(Path::parent);
+    // A release archive extracts `helixtest` and `profiles/` in one directory.
+    if let Some(dir) = exe_dir {
+        if directory_has_profiles(dir) {
+            return Ok(dir.to_path_buf());
         }
     }
-    compiled_helixtest_root().ok_or_else(|| {
+    // A `cargo build` binary under `target/`: the tree it was compiled from.
+    // This comes before walking up, so a checkout nested in another repository
+    // does not pick up that repository's `profiles/` (Ferrum CI clones HelixTest
+    // into its own workspace).
+    if let Some(found) = compiled_helixtest_root() {
+        return Ok(found);
+    }
+    exe_dir.and_then(root_above).ok_or_else(|| {
         anyhow::anyhow!(
             "cannot find profiles next to the executable or under the compiled helixtest tree"
         )
@@ -170,5 +184,32 @@ mod tests {
         let found = resolve_helixtest_root(None, Some(&exe)).unwrap();
         assert_eq!(found, root);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_outer_repository_profiles_dir_is_not_the_root() {
+        // Ferrum CI layout: <Ferrum>/profiles and <Ferrum>/helixtest-repo/target/release/helixtest.
+        let outer = std::env::temp_dir().join(format!("ht-outer-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&outer);
+        fs::create_dir_all(outer.join("profiles").join("meta")).unwrap();
+        let bin = outer.join("helixtest-repo").join("target").join("release");
+        fs::create_dir_all(&bin).unwrap();
+        let found = resolve_helixtest_root(None, Some(&bin.join("helixtest"))).unwrap();
+        assert_ne!(found, outer);
+        assert!(is_helixtest_root(&found), "{}", found.display());
+        fs::remove_dir_all(&outer).unwrap();
+    }
+
+    #[test]
+    fn walking_up_requires_a_helixtest_tree() {
+        let outer = std::env::temp_dir().join(format!("ht-walk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&outer);
+        fs::create_dir_all(outer.join("profiles")).unwrap();
+        let bin = outer.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        assert_eq!(root_above(&bin.join("helixtest")), None);
+        fs::write(outer.join("profiles").join("generic.toml"), "").unwrap();
+        assert_eq!(root_above(&bin.join("helixtest")), Some(outer.clone()));
+        fs::remove_dir_all(&outer).unwrap();
     }
 }
