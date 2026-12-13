@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Tag `v0.1.8`, cut for suite 2026.12 (Ferrum v0.3.25 pins it). It contains the crypt4gh-rs move and the key-handling fixes below. `v0.1.7` is not retagged. v0.1.5 to v0.1.7 have no entries here; see their tags.
 
+### Fixed
+
+- **Profiles and golden checksums inside another checkout.** Since v0.1.7 the CLI walked up from its binary to the first directory with `profiles/`. Ferrum CI clones HelixTest into its own workspace, which has a `profiles/` directory, so HelixTest read Ferrum's tree and failed the TES and E2E checks with "missing golden checksum". A binary under `target/` now uses the tree it was compiled from; walking up only accepts a HelixTest tree (`profiles/generic.toml`). A release archive with `profiles/` beside the binary is unchanged.
+
 ### Security
 
 - `crypt4gh` comes from [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), the revision Ferrum pins, instead of the vendored `third_party/crypt4gh` (libsodium fork). It is allowed in `deny.toml`. The one call site in `crypt4gh_ferrum_http.rs` takes the key path and passphrase as values. A wrong passphrase for the Ferrum client key is still an error; a unit test covers loading that key and decrypting a body for it. The executed checker digest (`checker_source_v2.txt`) does not include this file.
