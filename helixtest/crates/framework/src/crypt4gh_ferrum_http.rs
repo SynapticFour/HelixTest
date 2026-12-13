@@ -176,7 +176,7 @@ fn load_client_private_key() -> Result<Vec<u8>> {
         );
     }
     let pass = std::env::var("CRYPT4GH_CLIENT_KEY_PASSPHRASE").unwrap_or_default();
-    keys::get_private_key(path, || Ok(pass.clone()))
+    keys::get_private_key(path.to_path_buf(), Ok(pass))
         .map_err(|e| anyhow::anyhow!("Crypt4GH load client key: {}", e))
 }
 
@@ -712,5 +712,47 @@ mod access_json_tests {
     #[test]
     fn rejects_a_non_http_url() {
         assert!(drs_access_json_url(br#"{"url":"file:///tmp/x"}"#).is_none());
+    }
+}
+
+#[cfg(test)]
+mod crypt4gh_roundtrip_tests {
+    use super::{decrypt_crypt4gh_body, keys, not_crypt4gh_body, Keys};
+
+    /// The two crypt4gh calls this module makes: load a passphrase-protected
+    /// client key and decrypt a Crypt4GH body encrypted for it.
+    #[test]
+    fn loads_a_passphrase_key_and_decrypts_a_body_for_it() {
+        let dir = std::env::temp_dir().join(format!("helixtest-c4gh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (sk_path, pk_path) = (dir.join("client.sec"), dir.join("client.pub"));
+        crypt4gh::keys::generate_keys(sk_path.clone(), pk_path.clone(), Ok("pass".into()), None)
+            .expect("generate key pair");
+
+        let priv_blob =
+            keys::get_private_key(sk_path.clone(), Ok("pass".into())).expect("load key");
+        assert!(
+            keys::get_private_key(sk_path, Ok("wrong".into())).is_err(),
+            "wrong passphrase must fail"
+        );
+        let pk = keys::get_public_key(pk_path).expect("read public key");
+
+        let plaintext = b"helixtest crypt4gh body".to_vec();
+        let ephemeral = keys::generate_private_key().expect("ephemeral key");
+        let recipients = std::collections::HashSet::from([Keys {
+            method: 0,
+            privkey: ephemeral[..32].to_vec(),
+            recipient_pubkey: pk,
+        }]);
+        let mut ciphertext = Vec::new();
+        crypt4gh::encrypt(&recipients, &mut &plaintext[..], &mut ciphertext, 0, None)
+            .expect("encrypt");
+
+        assert!(not_crypt4gh_body(&ciphertext).is_none());
+        assert_eq!(
+            decrypt_crypt4gh_body(&ciphertext, &priv_blob).unwrap(),
+            plaintext
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

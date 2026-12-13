@@ -1,7 +1,7 @@
 # Supply-chain policy for HelixTest. Modelled on Ferrum deny.toml
 # (licenses, advisories, bans, sources). HelixTest is Apache-2.0.
 # BUSL-1.1 is not allowed: this workspace does not ship BUSL crates.
-# crypt4gh is the vendored fork (third_party/crypt4gh), same patch as Ferrum.
+# crypt4gh comes from SynapticFour/crypt4gh-rs by git revision, the same pin as Ferrum.
 
 [graph]
 targets            = []
@@ -49,4 +49,4 @@ skip              = []
 unknown-registry = "deny"
 unknown-git      = "deny"
 allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
-allow-git        = []
+allow-git        = ["https://github.com/SynapticFour/crypt4gh-rs"]

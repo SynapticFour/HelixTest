@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `crypt4gh` comes from [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), the revision Ferrum pins, instead of the vendored `third_party/crypt4gh` (libsodium fork). It is allowed in `deny.toml`. The one call site in `crypt4gh_ferrum_http.rs` takes the key path and passphrase as values. A wrong passphrase for the Ferrum client key is still an error; a unit test covers loading that key and decrypting a body for it. The executed checker digest (`checker_source_v2.txt`) does not include this file.
 - `serde_json` 1.0.157 and `url` 2.5.9. Closes RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659, and RUSTSEC-2026-0592 (`Url::origin` stack overflow on nested `blob:` URLs).
 - `age` 0.13, so `curve25519-dalek` is 5.1.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication). Passphrase decrypt uses `age::scrypt::Identity`. The vendored `third_party/crypt4gh` lock no longer pulls `serde_json` 1.0.80. That fork still depends on unmaintained `sodiumoxide` and `bincode`.
 
