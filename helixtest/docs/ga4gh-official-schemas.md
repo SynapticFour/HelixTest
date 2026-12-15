@@ -25,7 +25,7 @@ This document outlines the changes needed to validate API responses against **of
 
 - **Vendored:** `helixtest/schemas/ga4gh/htsget-openapi.yaml` (htsget **1.3.0** from [samtools/hts-specs](https://github.com/samtools/hts-specs) `pub/htsget-openapi.yaml`). The upstream `ServiceInfo` `$ref` to GA4GH Discovery is inlined as `Ga4ghService` / `Ga4ghServiceType` so `openapi_deref` works fully offline; `organization.url` allows `null` (Ferrum) via `oneOf` string URI \| null.
 - **Loading:** Same pipeline as WES/TES; compiled schemas: **htsgetServiceInfo**, **htsgetResponseReads**, **htsgetResponseVariants**, **Error**.
-- **Framework:** `framework/src/htsget.rs` calls `validate_htsget_service_info()` for reads/variants service-info (plus endpoint checks: `type.version == 1.3.0`, datatype, BAM / VCF|BCF), `validate_htsget_ticket_reads` / `validate_htsget_ticket_variants` for successful tickets (GET/POST and dataset-auth path), and `validate_htsget_error()` for JSON error bodies where applicable; DRS stream URL on the first ticket URL remains an extra interoperability rule.
+- **Framework:** `framework/src/htsget.rs` calls `validate_htsget_service_info()` for reads/variants service-info (plus endpoint checks: `type.version == 1.3.0`, datatype, BAM / VCF|BCF), `validate_htsget_ticket_reads` / `validate_htsget_ticket_variants` for successful tickets (GET/POST and dataset-auth path), and `validate_htsget_error()` for JSON error bodies where applicable; every ticket URL must be an absolute `http(s)` URL or a `data:` URI (htsget 1.3); HelixTest does not require a particular server path.
 
 ## Implemented: DRS
 

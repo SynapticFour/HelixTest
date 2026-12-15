@@ -2,7 +2,7 @@
 //! GA4GH htsget 1.3.0 checks (Ferrum gateway: `/ga4gh/htsget/v1`).
 //!
 //! Aligns with [Ferrum `ferrum-htsget`](https://github.com/SynapticFour/Ferrum): `reads/service-info`,
-//! `variants/service-info`, GET/POST tickets, DRS stream URLs, and error codes.
+//! `variants/service-info`, GET/POST tickets, ticket URLs (absolute http(s) or `data:`), and error codes.
 
 use anyhow::Result;
 use common::config::TestConfig;
@@ -142,27 +142,25 @@ fn content_type_ok_for_ticket(ct: &str) -> bool {
     l.contains("application/vnd.ga4gh.htsget") || l.contains("application/json")
 }
 
-fn path_is_drs_stream_ticket(path: &str) -> bool {
-    // /ga4gh/drs/v1/objects/<encoded-id>/stream
-    let p = path.trim_end_matches('/');
-    p.ends_with("/stream") && p.contains("/ga4gh/drs/v1/objects/")
-}
-
-fn first_ticket_url_is_drs_stream(ticket: &Value) -> bool {
-    let url_str = ticket
+/// htsget 1.3: every `urls[].url` is an absolute `https://` (or `http://`) URL or a
+/// `data:` URI. Where the bytes are served is the server's choice; HelixTest does not
+/// require a particular path (for example a DRS stream).
+fn ticket_urls_are_fetchable(ticket: &Value) -> bool {
+    let Some(urls) = ticket
         .get("htsget")
         .and_then(|h| h.get("urls"))
         .and_then(|u| u.as_array())
-        .and_then(|a| a.first())
-        .and_then(|e| e.get("url"))
-        .and_then(|u| u.as_str());
-    let Some(url_str) = url_str else {
+    else {
         return false;
     };
-    let Ok(parsed) = Url::parse(url_str) else {
-        return false;
-    };
-    path_is_drs_stream_ticket(parsed.path())
+    !urls.is_empty()
+        && urls.iter().all(|e| {
+            e.get("url").and_then(|u| u.as_str()).is_some_and(|u| {
+                u.starts_with("data:")
+                    || Url::parse(u)
+                        .is_ok_and(|p| matches!(p.scheme(), "https" | "http") && p.host().is_some())
+            })
+        })
 }
 
 /// Official `htsgetServiceInfo` OpenAPI schema + endpoint-specific expectations.
@@ -332,7 +330,7 @@ async fn level1_get_reads_ticket(base: &str, client: &HttpClient) -> TestCaseRes
         base.trim_end_matches('/'),
         percent_encode_path_segment(&id)
     );
-    let name = "htsget GET reads ticket (BAM + DRS stream URL)";
+    let name = "htsget GET reads ticket (BAM + fetchable URLs)";
     let resp = match client.inner().get(&url).send().await {
         Ok(r) => r,
         Err(e) => {
@@ -406,13 +404,13 @@ async fn level1_get_reads_ticket(base: &str, client: &HttpClient) -> TestCaseRes
             format!("ticket OpenAPI (htsgetResponseReads): {}", e),
         );
     }
-    if !first_ticket_url_is_drs_stream(&v) {
+    if !ticket_urls_are_fetchable(&v) {
         return fail(
             name,
             ComplianceLevel::Level1,
             TestCategory::Interoperability,
             format!(
-                "first urls[].url must target …/ga4gh/drs/v1/objects/{{id}}/stream — got {:?}",
+                "every urls[].url must be an absolute http(s) URL or a data: URI — got {:?}",
                 v.get("htsget")
                     .and_then(|h| h.get("urls"))
                     .and_then(|u| u.get(0))
@@ -430,7 +428,7 @@ async fn level1_get_variants_ticket(base: &str, client: &HttpClient) -> TestCase
         base.trim_end_matches('/'),
         percent_encode_path_segment(&id)
     );
-    let name = "htsget GET variants ticket (VCF/BCF + DRS stream URL)";
+    let name = "htsget GET variants ticket (VCF/BCF + fetchable URLs)";
     let resp = match client.inner().get(&url).send().await {
         Ok(r) => r,
         Err(e) => {
@@ -501,13 +499,13 @@ async fn level1_get_variants_ticket(base: &str, client: &HttpClient) -> TestCase
             format!("ticket OpenAPI (htsgetResponseVariants): {}", e),
         );
     }
-    if !first_ticket_url_is_drs_stream(&v) {
+    if !ticket_urls_are_fetchable(&v) {
         return fail(
             name,
             ComplianceLevel::Level1,
             TestCategory::Interoperability,
             format!(
-                "first urls[].url must target …/ga4gh/drs/v1/objects/{{id}}/stream — got {:?}",
+                "every urls[].url must be an absolute http(s) URL or a data: URI — got {:?}",
                 v.get("htsget")
                     .and_then(|x| x.get("urls"))
                     .and_then(|x| x.get(0))
@@ -634,7 +632,7 @@ async fn post_ticket_no_query(
             format!("POST ticket OpenAPI ({}): {}", openapi_label, e),
         );
     }
-    if !first_ticket_url_is_drs_stream(&v) {
+    if !ticket_urls_are_fetchable(&v) {
         return fail(
             name,
             ComplianceLevel::Level2,
@@ -663,7 +661,7 @@ async fn level2_post_reads_ticket(base: &str, client: &HttpClient) -> TestCaseRe
         serde_json::json!({ "format": "BAM" }),
         validate_htsget_ticket_reads,
         "htsgetResponseReads",
-        "POST ticket must include DRS stream URL like GET",
+        "POST ticket URLs must be absolute http(s) or data: like GET",
     )
     .await
 }
@@ -842,7 +840,7 @@ async fn level2_post_reads_ticket_with_regions(
         body,
         validate_htsget_ticket_reads,
         "htsgetResponseReads",
-        "POST ticket must include DRS stream URL like GET",
+        "POST ticket URLs must be absolute http(s) or data: like GET",
     )
     .await
 }
@@ -861,7 +859,7 @@ async fn level2_post_variants_ticket(base: &str, client: &HttpClient) -> TestCas
         serde_json::json!({ "format": "VCF" }),
         validate_htsget_ticket_variants,
         "htsgetResponseVariants",
-        "POST variants ticket must include DRS stream URL like GET",
+        "POST variants ticket URLs must be absolute http(s) or data: like GET",
     )
     .await
 }
@@ -899,7 +897,7 @@ async fn level2_post_variants_ticket_with_regions(
         body,
         validate_htsget_ticket_variants,
         "htsgetResponseVariants",
-        "POST variants ticket must include DRS stream URL like GET",
+        "POST variants ticket URLs must be absolute http(s) or data: like GET",
     )
     .await
 }
@@ -1171,12 +1169,12 @@ async fn level4_htsget_dataset_auth(base: &str, client: &HttpClient) -> TestCase
             format!("ticket OpenAPI (htsgetResponseReads): {}", e),
         );
     }
-    if !first_ticket_url_is_drs_stream(&v) {
+    if !ticket_urls_are_fetchable(&v) {
         return fail(
             name,
             ComplianceLevel::Level4,
             TestCategory::Security,
-            "authenticated ticket must include DRS stream URL".to_string(),
+            "authenticated ticket URLs must be absolute http(s) or data:".to_string(),
         );
     }
     TestCaseResult::pass(name, ComplianceLevel::Level4, TestCategory::Security)
@@ -1228,6 +1226,26 @@ pub async fn run_htsget_checks(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ticket_urls_may_point_anywhere_fetchable() {
+        for url in [
+            "https://h/ga4gh/drs/v1/objects/x/stream",
+            "https://h/api/v1/drs/objects/x/stream",
+            "http://bucket.example/key?sig=1",
+            "data:;base64,AAAA",
+        ] {
+            let t = json!({"htsget": {"format": "BAM", "urls": [{"url": url}]}});
+            assert!(ticket_urls_are_fetchable(&t), "{url}");
+        }
+        for url in ["/relative/path", "ftp://h/x", "not a url"] {
+            let t = json!({"htsget": {"format": "BAM", "urls": [{"url": url}]}});
+            assert!(!ticket_urls_are_fetchable(&t), "{url}");
+        }
+        assert!(!ticket_urls_are_fetchable(
+            &json!({"htsget": {"format": "BAM", "urls": []}})
+        ));
+    }
 
     #[test]
     fn sliced_ticket_needs_range_or_data_url() {

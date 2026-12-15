@@ -137,7 +137,7 @@ Using `HELIXTEST_PROFILE=ferrum` is equivalent for feature/endpoint loading and 
 
 ## What is exercised
 
-- WES lifecycle, TRS-based workflows, DRS access and checksums, **htsget 1.3.0** (service-info, GET/POST tickets, DRS stream URLs, error codes) on the gateway profile.
+- WES lifecycle, TRS-based workflows, DRS access and checksums, **htsget 1.3.0** (service-info, GET/POST tickets, fetchable ticket URLs, error codes) on the gateway profile.
 - TES task lifecycle and output checksums (against whatever TES backend Ferrum exposes — **noop** in light CI, **Docker TES** for real execution; see ADR 0001).
 - Beacon v2 (if enabled by profile).
 - Auth (Level 4) and Crypt4GH (Level 5) when endpoints are configured.
