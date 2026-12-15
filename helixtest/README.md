@@ -233,7 +233,7 @@ New tests are added in the framework (`crates/framework`) and tagged with a comp
   - TRS registry host for `trs://` URLs derived from `TRS_URL` (no hardcoded registry).
 
 - **Beacon v2**
-  - `/query` reachability and response schema.
+  - `POST /g_variants` reachability and response schema.
   - Known variant must have `response.exists == true`.
   - Negative variant must have `response.exists == false`.
   - Can be feature-gated via `supports_beacon_v2` (see `profiles/ferrum.toml`).

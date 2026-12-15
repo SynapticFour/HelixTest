@@ -38,8 +38,13 @@ pub async fn run_beacon_checks(
     })
 }
 
+/// Beacon v2 POST queries go to the entry-type path (`POST /g_variants`); `/query` is not
+/// a Beacon framework path.
 async fn level0_reachable(cfg: &TestConfig, client: &HttpClient) -> TestCaseResult {
-    let url = format!("{}/query", cfg.services.beacon_url.trim_end_matches('/'));
+    let url = format!(
+        "{}/g_variants",
+        cfg.services.beacon_url.trim_end_matches('/')
+    );
     let res = client
         .inner()
         .post(&url)
@@ -49,12 +54,15 @@ async fn level0_reachable(cfg: &TestConfig, client: &HttpClient) -> TestCaseResu
         }))
         .send()
         .await;
-    level0_http("Beacon /query reachable", res)
+    level0_http("Beacon POST /g_variants reachable", res)
 }
 
 async fn level1_schema(cfg: &TestConfig, client: &HttpClient) -> TestCaseResult {
     let res = async {
-        let url = format!("{}/query", cfg.services.beacon_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/g_variants",
+            cfg.services.beacon_url.trim_end_matches('/')
+        );
         let v = client
             .post_json(
                 &url,
@@ -92,7 +100,10 @@ async fn level2_known_variant_exists(
     }
 
     let res = async {
-        let url = format!("{}/query", cfg.services.beacon_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/g_variants",
+            cfg.services.beacon_url.trim_end_matches('/')
+        );
         let v = client
             .post_json(
                 &url,
@@ -150,7 +161,10 @@ async fn level2_negative_variant_not_exists(
     }
 
     let res = async {
-        let url = format!("{}/query", cfg.services.beacon_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/g_variants",
+            cfg.services.beacon_url.trim_end_matches('/')
+        );
         let v = client
             .post_json(
                 &url,

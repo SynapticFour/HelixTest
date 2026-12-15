@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Beacon queries use `POST /g_variants`.** The Beacon and E2E checks posted to `{beacon}/query`, which is not a Beacon v2 framework path (Ferrum served it as an extension). Beacon v2 sends POST queries to the entry-type path. The Level 0 check is now "Beacon POST /g_variants reachable". Ferrum serves the spec path from the release that implements ADR-042 G8.
+
 ## [0.2.0] - 2026-12-15
 
 Tag `v0.2.0`. HelixTest now checks GA4GH specifications only (see `DECISIONS.md`); the Ferrum-only checks moved to Ferrum `tools/ferrum-checks`. Minor version, not patch: `--africa-profile ont|outbreak|federation`, `HELIXTEST_FEATURE_CRYPT4GH_*` and the broker sign-in in `--mode ferrum+infra` no longer run checks, and `--mode ferrum+infra` needs `HELIXTEST_PASSPORT`. Needed for Ferrum main after ADR-042 (htsget ticket URLs).
