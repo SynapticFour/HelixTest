@@ -108,7 +108,7 @@ cargo run --bin helixtest -- \
   --fail-level 1
 ```
 
-- **DRS** stays on contract + byte integrity; **Crypt4GH** keeps local Level 5 checks; optional Ferrum HTTP Crypt4GH remains env-gated (`HELIXTEST_FEATURE_CRYPT4GH_*`).
+- **DRS** stays on contract + byte integrity; **Crypt4GH** keeps local Level 5 checks; Ferrum's Crypt4GH delivery checks live in Ferrum `ferrum-checks`.
 - Add `--only htsget` or `--only tes` when those subsystems are in scope for the PR.
 
 See **[conformance-philosophy.md](conformance-philosophy.md)** for why this is not a performance profile.
