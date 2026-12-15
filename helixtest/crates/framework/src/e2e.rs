@@ -148,7 +148,10 @@ async fn run_e2e_allowlist_pipeline(cfg: &TestConfig, client: &HttpClient) -> Re
 }
 
 async fn beacon_smoke(cfg: &TestConfig, client: &HttpClient) -> Result<()> {
-    let beacon_url = format!("{}/query", cfg.services.beacon_url.trim_end_matches('/'));
+    let beacon_url = format!(
+        "{}/g_variants",
+        cfg.services.beacon_url.trim_end_matches('/')
+    );
     let beacon_resp = client
         .post_json(
             &beacon_url,

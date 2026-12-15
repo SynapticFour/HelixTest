@@ -86,7 +86,7 @@ These are typically published as OpenAPI 3.x (YAML/JSON); components may be JSON
 - **TES:** Replace `validate_json::<TesTaskCreateResponse>` (and similar) with validation against the official TES task/status schema(s).
 - **TRS:** Same idea for tools/versions/descriptor schemas.
 - **DRS:** Replace or supplement manual field checks with the official DRS object schema.
-- **Beacon:** Use the official Beacon response schema(s) for `/query` (and related) responses.
+- **Beacon:** Use the official Beacon response schema(s) for `POST /g_variants` (and related) responses.
 
 ### 4. Dependencies
 
