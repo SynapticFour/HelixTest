@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+Tag `v0.2.0`. HelixTest now checks GA4GH specifications only (see `DECISIONS.md`); the Ferrum-only checks moved to Ferrum `tools/ferrum-checks`. Minor version, not patch: `--africa-profile ont|outbreak|federation`, `HELIXTEST_FEATURE_CRYPT4GH_*` and the broker sign-in in `--mode ferrum+infra` no longer run checks, and `--mode ferrum+infra` needs `HELIXTEST_PASSPORT`. Needed for Ferrum main after ADR-042 (htsget ticket URLs).
+
 ### Changed
 
 - **Crypt4GH re-wrap over DRS and the broker sign-in moved to Ferrum `ferrum-checks`** (see `DECISIONS.md`). The `crypt4gh` service reports one skip; `HELIXTEST_FEATURE_CRYPT4GH_REWRAP` / `_PLAIN` no longer run checks. `--mode ferrum+infra` takes the Passport from `HELIXTEST_PASSPORT` (for example `ferrum-checks passport`) and skips the Passport-on-DRS check without it; it no longer signs in at the broker itself. The `crypt4gh` dependency, its `deny.toml` git allowance and the `crypt4gh-rs-bump` workflow are removed.
