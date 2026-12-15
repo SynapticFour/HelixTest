@@ -137,7 +137,8 @@ struct Args {
     #[arg(long, value_enum)]
     only: Vec<ServiceArg>,
 
-    /// Africa profile when using --mode ferrum-africa (offline, ont, outbreak, federation, all)
+    /// Africa profile when using --mode ferrum-africa. `offline` (and `all`) run the GA4GH
+    /// checks; `ont`, `outbreak`, `federation` moved to Ferrum tools/ferrum-checks and skip.
     #[arg(long, value_enum, default_value_t = AfricaProfileArg::All)]
     africa_profile: AfricaProfileArg,
 

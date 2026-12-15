@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **HelixTest checks GA4GH specifications only** (see `DECISIONS.md`). `--mode ferrum-africa` keeps the offline profile (DRS and Beacon `service-info`, DRS reachable as Level 0). `--africa-profile ont|outbreak|federation` exercised Ferrum-only endpoints; they moved to Ferrum `tools/ferrum-checks` and now report one skip each. The gateway `/health` check and the reference-registry check went with them. `fixtures/africa/` is removed.
+
+### Fixed
+
+- **htsget ticket URLs no longer have to be Ferrum's DRS stream path.** The ticket checks required `…/ga4gh/drs/v1/objects/{id}/stream`, a Ferrum implementation detail, and failed once Ferrum moved the stream to `/api/v1/drs` (Ferrum ADR-042). They now accept any absolute `http(s)` URL or `data:` URI, as htsget 1.3 specifies, and require every URL in the ticket to be one.
+
 ## [0.1.8] - 2026-12-13
 
 Tag `v0.1.8`, cut for suite 2026.12 (Ferrum v0.3.25 pins it). It contains the crypt4gh-rs move and the key-handling fixes below. `v0.1.7` is not retagged. v0.1.5 to v0.1.7 have no entries here; see their tags.

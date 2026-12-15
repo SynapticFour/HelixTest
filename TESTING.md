@@ -74,7 +74,7 @@ jsonschema 0.17 compiles from `&'static Value`. Each official schema is `Box::le
 - **htsget:** whole suite skipped if URL unresolved; dataset-gated L4 skipped without `HELIXTEST_HTSGET_DATASET_OBJECT_ID`; CRAM-on-BAM assertion skipped if object already CRAM; generic split-port mocks skip htsget (comment in `htsget.rs`).
 - **Crypt4GH HTTP** (`crypt4gh_ferrum_http.rs`): skipped unless `HELIXTEST_FEATURE_CRYPT4GH_REWRAP` / `HELIXTEST_FEATURE_CRYPT4GH_PLAIN`. `crypt4gh-tests` crate is **age** files, not Ferrum HTTP Crypt4GH.
 - **Beacon:** known/negative variant checks skipped unless `supports_beacon_v2`.
-- **`africa.rs`:** federation / outbreak paths skip when peer URL down or auth required (env-gated).
+- **`africa.rs`:** only the offline profile runs checks (DRS and Beacon `service-info`). `ont`, `outbreak` and `federation` exercised Ferrum-only endpoints and moved to Ferrum `tools/ferrum-checks`; they now report one skip each.
 - **`helixtest/docker/docker-compose.yml`:** `ghcr.io/example/mock-*` are **not pullable**. 2026-09-04, Docker 29.7.2: `docker manifest inspect` → `manifest unknown` for wes/tes/drs/trs/beacon/oidc. Do not use `--start-ferrum` / `--start-compose` with that default file. Re-check: `docker manifest inspect ghcr.io/example/mock-wes:latest`.
 - **Live GHCR workflows** are demo/eval-shaped (auth off, or HS256 — not Passport). They are not PR gates and not a hospital proof.
 - **Dependency Review** is non-fatal (`continue-on-error`).
