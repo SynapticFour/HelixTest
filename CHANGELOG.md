@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-15
+
+Tag `v0.2.1`. Beacon checks use the Beacon v2 query path. Needs a Ferrum build with ADR-042 G8 (`POST /ga4gh/beacon/v2/g_variants`); older Ferrum releases fail the Beacon checks.
+
 ### Fixed
 
 - **Beacon queries use `POST /g_variants`.** The Beacon and E2E checks posted to `{beacon}/query`, which is not a Beacon v2 framework path (Ferrum served it as an extension). Beacon v2 sends POST queries to the entry-type path. The Level 0 check is now "Beacon POST /g_variants reachable". Ferrum serves the spec path from the release that implements ADR-042 G8.
