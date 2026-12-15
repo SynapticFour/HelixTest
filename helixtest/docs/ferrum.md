@@ -86,14 +86,9 @@ With **`HELIXTEST_PROFILE=ferrum`** (or matching env URLs), **no extra htsget en
 
 **Generic / split-port mocks:** With `profiles/generic.toml` (no `/ga4gh/` paths) and **`--mode generic`**, htsget is **skipped** unless you set `HTSGET_URL` or `GATEWAY_BASE` explicitly — so split mock stacks are not broken by htsget.
 
-### Crypt4GH: rewrap vs decrypt_plain
+### Crypt4GH delivery
 
-Optional **Level 3** checks (see main [README](../README.md#crypt4gh-ferrum-rewrap-vs-decrypt-plain-optional)):
-
-- **`HELIXTEST_FEATURE_CRYPT4GH_REWRAP=1`** – DRS download with `X-Crypt4GH-Public-Key`, local Crypt4GH decrypt; needs `CRYPT4GH_CLIENT_SECRET_KEY_PATH`.
-- **`HELIXTEST_FEATURE_CRYPT4GH_PLAIN=1`** – compares plaintext SHA256 from a dedicated plain URL vs rewrap-decrypted bytes; requires rewrap enabled and **`C4_PLAIN_DOWNLOAD_URL`** or **`C4_PLAIN_URL_BASE`** (+ optional **`C4_PLAIN_URL_PATH`**).
-
-Ferrum must serve **decrypt_plain** on the URL you configure (server-side `stream_decrypt` while data stays Crypt4GH at rest).
+Re-wrap on DRS delivery and node-side decrypt are Ferrum features, not GA4GH specifications. They are checked by Ferrum `ferrum-checks --suite crypt4gh`, not by HelixTest.
 
 ## ferrum+infra co-deploy mode
 
@@ -102,6 +97,8 @@ use the dedicated co-deploy profile and mode:
 
 ```bash
 export HELIXTEST_PROFILE=ferrum-infra
+# Passport from the broker sign-in (a ga4gh-infra flow, checked by Ferrum ferrum-checks):
+export HELIXTEST_PASSPORT="$(ferrum-checks passport --broker http://127.0.0.1:8180)"
 cargo run --bin helixtest -- --all --mode ferrum+infra
 ```
 
@@ -118,10 +115,9 @@ helixtest --all --mode ferrum+infra --profile ferrum-infra
 | Broker `service-info` | ga4gh-infra AAI broker reachable on **8180** |
 | Service registry entries | `GET /services` on **8183** returns registered GA4GH services |
 | Ferrum DRS in registry | At least one registry entry with artifact `drs` (from Ferrum `auto_register`) |
-| Broker login → Passport | mock-idp OIDC flow via broker `/login` |
-| Passport on DRS | `Authorization: Bearer <Passport>` accepted on Ferrum DRS `GET /objects/{id}` |
+| Passport on DRS | `Authorization: Bearer <HELIXTEST_PASSPORT>` accepted on Ferrum DRS `GET /objects/{id}` |
 
-If the broker, registry, or login flow is down, these checks **fail** (they do not skip). A green `--mode ferrum+infra` run means the identity join was actually there.
+If the broker or registry is down, these checks **fail**. Without `HELIXTEST_PASSPORT` the Passport check **skips**. The broker sign-in itself (`/login`, mock IdP) is a ga4gh-infra flow, not a GA4GH specification; Ferrum `ferrum-checks --suite infra` checks it and `ferrum-checks passport` prints the Passport.
 
 **GitHub-hosted proof:** Ferrum workflow [`helixtest-ferrum-infra.yml`](https://github.com/SynapticFour/Ferrum/blob/main/.github/workflows/helixtest-ferrum-infra.yml) (`make up-pilot-local`, gateway **8080**). Demo co-deploy uses profile `ferrum-infra` (port **18080**). Ferrum laptop path uses `ferrum-infra-pilot` (port **8080**).
 

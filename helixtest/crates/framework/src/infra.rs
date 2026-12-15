@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Ferrum + ga4gh-infra co-deploy checks (opt-in; use `--mode ferrum+infra`).
+//! GA4GH checks of a Ferrum + ga4gh-infra co-deploy (opt-in; use `--mode ferrum+infra`).
+//!
+//! Broker and service registry `service-info` (GA4GH service-info, Service Registry), the
+//! DRS entry in the registry, and DRS accepting a GA4GH Passport. The Passport comes in
+//! through `HELIXTEST_PASSPORT`: how a broker signs a user in (ga4gh-infra `/login`, mock
+//! IdP) is not a GA4GH specification, so that flow moved to Ferrum `ferrum-checks`
+//! (`ferrum-checks passport`).
 
 use common::config::TestConfig;
 use common::http::HttpClient;
 use common::report::{
     ComplianceLevel, OverallReport, ServiceKind, ServiceReport, TestCaseResult, TestCategory,
 };
-use reqwest::header::{ACCEPT, COOKIE, SET_COOKIE};
 use tracing::info;
 
 fn env_or(key: &str, default: &str) -> String {
@@ -44,75 +49,15 @@ fn fail(name: &str, category: TestCategory, err: impl std::fmt::Display) -> Test
     TestCaseResult::fail(name, ComplianceLevel::Level2, category, err)
 }
 
-async fn broker_login(client: &HttpClient) -> anyhow::Result<(String, String)> {
-    let broker = broker_url();
-    let login = client
-        .inner()
-        .get(format!("{broker}/login"))
-        .header(ACCEPT, "application/json")
-        .send()
-        .await?;
-    anyhow::ensure!(
-        login.status().is_success(),
-        "broker login HTTP {}",
-        login.status()
-    );
+/// Where the Passport comes from: the caller (for a Ferrum co-deploy, Ferrum
+/// `ferrum-checks passport`).
+pub const PASSPORT_ENV: &str = "HELIXTEST_PASSPORT";
 
-    let session_cookie = login
-        .headers()
-        .get_all(SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find(|value| value.starts_with("ga4gh_broker_rp_session="))
-        .ok_or_else(|| anyhow::anyhow!("missing broker session cookie"))?
-        .split(';')
-        .next()
-        .unwrap_or_default()
-        .to_string();
-
-    let auth_url = login.json::<serde_json::Value>().await?["authorization_url"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("missing authorization_url"))?
-        .replace("mock-idp:9100", "127.0.0.1:9100")
-        .replace("mock-idp:9000", "127.0.0.1:9100");
-
-    let auth_redirect = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?
-        .get(&auth_url)
-        .send()
-        .await?;
-    anyhow::ensure!(
-        auth_redirect.status().is_redirection(),
-        "mock-idp authorize expected redirect, got {}",
-        auth_redirect.status()
-    );
-    let callback_url = auth_redirect
-        .headers()
-        .get("location")
-        .and_then(|v| v.to_str().ok())
-        .ok_or_else(|| anyhow::anyhow!("missing callback location"))?
-        .to_string();
-
-    let callback = client
-        .inner()
-        .get(&callback_url)
-        .header(ACCEPT, "application/json")
-        .header(COOKIE, session_cookie)
-        .send()
-        .await?;
-    anyhow::ensure!(
-        callback.status().is_success(),
-        "broker callback HTTP {}",
-        callback.status()
-    );
-    let callback_json = callback.json::<serde_json::Value>().await?;
-    let passport = callback_json["access_token"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("missing access_token in callback"))?
-        .to_string();
-    let subject = env_or("MOCK_IDP_SUBJECT", "researcher@uni-heidelberg.de");
-    Ok((subject, passport))
+fn passport_from_env() -> Option<String> {
+    std::env::var(PASSPORT_ENV)
+        .ok()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
 }
 
 pub async fn run_infra(config_profile: Option<&str>) -> anyhow::Result<OverallReport> {
@@ -196,12 +141,9 @@ pub async fn run_infra(config_profile: Option<&str>) -> anyhow::Result<OverallRe
 
     let object_id =
         std::env::var("HELIXTEST_AUTH_OBJECT_ID").unwrap_or_else(|_| "test-object-1".to_string());
-    match broker_login(&client).await {
-        Ok((_subject, passport)) => {
-            tests.push(pass(
-                "infra: broker login issues Passport",
-                TestCategory::Security,
-            ));
+    const ACCEPTED: &str = "infra: Passport accepted on Ferrum DRS";
+    match passport_from_env() {
+        Some(passport) => {
             let url = format!(
                 "{}/ga4gh/drs/v1/objects/{}",
                 base.trim_end_matches('/'),
@@ -209,26 +151,22 @@ pub async fn run_infra(config_profile: Option<&str>) -> anyhow::Result<OverallRe
             );
             let resp = client.inner().get(&url).bearer_auth(&passport).send().await;
             match resp {
-                Ok(r) if r.status().is_success() => tests.push(pass(
-                    "infra: Passport accepted on Ferrum DRS",
-                    TestCategory::Security,
-                )),
+                Ok(r) if r.status().is_success() => {
+                    tests.push(pass(ACCEPTED, TestCategory::Security))
+                }
                 Ok(r) => tests.push(fail(
-                    "infra: Passport accepted on Ferrum DRS",
+                    ACCEPTED,
                     TestCategory::Security,
-                    format!("HTTP {} for DRS with broker Passport", r.status()),
+                    format!("HTTP {} for DRS with the Passport", r.status()),
                 )),
-                Err(e) => tests.push(fail(
-                    "infra: Passport accepted on Ferrum DRS",
-                    TestCategory::Security,
-                    e,
-                )),
+                Err(e) => tests.push(fail(ACCEPTED, TestCategory::Security, e)),
             }
         }
-        Err(e) => tests.push(fail(
-            "infra: broker login issues Passport",
+        None => tests.push(TestCaseResult::skip(
+            ACCEPTED,
+            ComplianceLevel::Level2,
             TestCategory::Security,
-            format!("broker login flow unavailable: {e}"),
+            "set HELIXTEST_PASSPORT to a Passport from the broker (for Ferrum + ga4gh-infra: ferrum-checks passport)",
         )),
     }
 

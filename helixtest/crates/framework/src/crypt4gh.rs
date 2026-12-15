@@ -43,38 +43,25 @@ pub async fn run_age_checks(
     })
 }
 
+/// Crypt4GH delivery over DRS (re-wrap for a client key, node-side decrypt) is a Ferrum
+/// feature, not a released GA4GH specification. Those checks moved to Ferrum
+/// `ferrum-checks --suite crypt4gh` (Ferrum ADR-042); this suite reports one skip.
+pub const CRYPT4GH_MOVED: &str = "moved to Ferrum ferrum-checks --suite crypt4gh: re-wrap on DRS delivery is not a released GA4GH specification; HelixTest checks GA4GH specifications only";
+
 pub async fn run_crypt4gh_checks(
     _mode: Mode,
     _features: &Features,
-    cfg: &TestConfig,
-    client: &HttpClient,
+    _cfg: &TestConfig,
+    _client: &HttpClient,
 ) -> Result<ServiceReport> {
-    let http_on = matches!(
-        std::env::var("HELIXTEST_FEATURE_CRYPT4GH_REWRAP")
-            .map(|v| v == "1" || v.eq_ignore_ascii_case("true")),
-        Ok(true)
-    );
-    let l0 = if http_on {
-        TestCaseResult::pass(
-            "Crypt4GH HTTP checks enabled",
-            ComplianceLevel::Level0,
-            TestCategory::Other,
-        )
-    } else {
-        TestCaseResult::skip(
-            "Crypt4GH HTTP checks enabled",
-            ComplianceLevel::Level0,
-            TestCategory::Other,
-            "set HELIXTEST_FEATURE_CRYPT4GH_REWRAP=1",
-        )
-    };
     Ok(ServiceReport {
         service: ServiceKind::Crypt4gh,
-        tests: vec![
-            l0,
-            crate::crypt4gh_ferrum_http::ferrum_crypt4gh_drs_rewrap(cfg, client).await,
-            crate::crypt4gh_ferrum_http::ferrum_crypt4gh_plain_matches_rewrap(cfg, client).await,
-        ],
+        tests: vec![TestCaseResult::skip(
+            "Crypt4GH delivery over DRS",
+            ComplianceLevel::Level0,
+            TestCategory::Other,
+            CRYPT4GH_MOVED,
+        )],
     })
 }
 

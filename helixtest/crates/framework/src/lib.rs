@@ -5,7 +5,6 @@ pub mod auth;
 pub mod beacon;
 pub mod checker_identity;
 pub mod crypt4gh;
-mod crypt4gh_ferrum_http;
 pub mod drs;
 pub mod e2e;
 pub mod htsget;

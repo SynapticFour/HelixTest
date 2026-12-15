@@ -128,16 +128,9 @@ If no TOML config is found, HelixTest uses:
 
 These must point at your GA4GH-compliant deployment.
 
-#### Crypt4GH: Ferrum rewrap vs decrypt_plain (optional)
+#### Crypt4GH delivery over DRS
 
-The framework includes **Level 3** HTTP checks that are **off by default** so CI stays green until Ferrum exposes the right modes:
-
-| Mode | What it tests | Enable |
-|------|----------------|--------|
-| **rewrap** | `GET` DRS `access_url` with `X-Crypt4GH-Public-Key`, receive Crypt4GH, decrypt with client secret key, optional match to DRS `checksums` sha256 | `HELIXTEST_FEATURE_CRYPT4GH_REWRAP=1` plus `CRYPT4GH_CLIENT_SECRET_KEY_PATH` (OpenSSH or Crypt4GH PEM). Optional: `CRYPT4GH_ENCRYPTED_DRS_OBJECT_ID`, `CRYPT4GH_CLIENT_PUBLIC_KEY_B64`, `CRYPT4GH_CLIENT_KEY_PASSPHRASE`. |
-| **decrypt_plain** | `GET` a **plaintext** object URL (server-side `stream_decrypt`) and compare SHA256 to the plaintext obtained from the rewrap path above | `HELIXTEST_FEATURE_CRYPT4GH_PLAIN=1` **and** `HELIXTEST_FEATURE_CRYPT4GH_REWRAP=1`, plus `C4_PLAIN_DOWNLOAD_URL` **or** `C4_PLAIN_URL_BASE` with optional `C4_PLAIN_URL_PATH`. |
-
-**Build note:** The Ferrum Crypt4GH integration uses the [`crypt4gh`](https://crates.io/crates/crypt4gh) crate (libsodium). Install a system **libsodium** before building (e.g. macOS: `brew install libsodium`, Debian/Ubuntu: `libsodium-dev`).
+Re-wrapping a Crypt4GH header for a client key on DRS delivery (`X-Crypt4GH-Public-Key`) and node-side decryption are Ferrum features, not a released GA4GH specification. Those checks moved to Ferrum `ferrum-checks --suite crypt4gh`; the `crypt4gh` service here reports one skip. Local Crypt4GH-style integrity checks stay in the `age` suite.
 
 #### For platform implementers
 
@@ -251,7 +244,7 @@ New tests are added in the framework (`crates/framework`) and tagged with a comp
   - Missing token → `401`.
   - Expired token → `401`.
   - Wrong scope → `403`.
-  - **GA4GH Passports / OIDC** live in `--mode ferrum+infra` (`infra.rs`), not this HMAC suite.
+  - **GA4GH Passports** live in `--mode ferrum+infra` (`infra.rs`, Passport from `HELIXTEST_PASSPORT`), not this HMAC suite.
 
 - **Local age encryption** (crate still named Crypt4GH; not Crypt4GH containers)
   - Round-trip checksum equality.

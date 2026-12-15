@@ -42,10 +42,3 @@ toml = "0.8"
 serde_yaml = "0.9"
 openapi-deref = "0.1"
 once_cell = "1.21"
-crypt4gh = "0.4.1"
-
-[patch.crates-io]
-# Shared Crypt4GH library, the same revision Ferrum pins (fork of
-# EGA-archive/crypt4gh-rust main, RustCrypto). crates.io crypt4gh 0.4.1 still
-# depends on rust-crypto and libsodium. Allowed in deny.toml.
-crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "9d690c43998c3668bf55ed1da08f09be24b1714a" }
