@@ -57,7 +57,7 @@ Fixture: `helixtest/fixtures/edge/test-object-1.txt` (2240 ASCII bytes, 28 lines
 
    - `drs_objects.id = test-object-1`, `mime_type = text/plain`, `size` = the file length
    - `drs_checksums` type `sha256` (the string the DRS checksum case compares)
-   - `drs_access_methods.access_url` = `{"url":"<GATEWAY_BASE>/ga4gh/drs/v1/objects/test-object-1/stream"}`
+   - `drs_access_methods.access_url` = `{"url":"<GATEWAY_BASE>/api/v1/drs/objects/test-object-1/stream"}` (Ferrum's stream path since v0.4.0; the old `/ga4gh/drs/v1/...` alias goes away in Ferrum's next release)
    - `storage_references` backend `local`, key `drs/test-object-1`
 
 5. Start the edge binary again.

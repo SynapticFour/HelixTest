@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Edge fixture uses Ferrum's stream path.** `seed-drs-test-object.sh` writes the access URL `…/api/v1/drs/objects/test-object-1/stream`. The byte stream is a Ferrum API path, not part of DRS; the old `/ga4gh/drs/v1/objects/{id}/stream` alias is deprecated in Ferrum v0.4.x and removed in its next release. Needs Ferrum v0.4.0 or later.
+
 ## [0.2.1] - 2026-12-15
 
 Tag `v0.2.1`. Beacon checks use the Beacon v2 query path. Needs a Ferrum build with ADR-042 G8 (`POST /ga4gh/beacon/v2/g_variants`); older Ferrum releases fail the Beacon checks.

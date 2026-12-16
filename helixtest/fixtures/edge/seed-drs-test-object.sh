@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Register DRS object id test-object-1 from the synthetic fixture in this directory.
 #
-# Ferrum's POST /ga4gh/drs/v1/ingest/file assigns a ULID. HelixTest requests
+# Ferrum's POST /api/v1/drs/ingest/file assigns a ULID. HelixTest requests
 # the id test-object-1, so this script writes that id into the edge SQLite
 # database and copies the bytes into the local object store.
 #
@@ -84,7 +84,8 @@ fi
 install -d "${FERRUM_OBJECTS_DIR}/drs"
 cp "${FIXTURE}" "${FERRUM_OBJECTS_DIR}/drs/test-object-1"
 
-STREAM_URL="${GATEWAY_BASE}/ga4gh/drs/v1/objects/test-object-1/stream"
+# Byte stream is a Ferrum API path, not a DRS spec path (Ferrum ADR-042).
+STREAM_URL="${GATEWAY_BASE}/api/v1/drs/objects/test-object-1/stream"
 ACCESS_JSON="$(printf '{"url":"%s"}' "${STREAM_URL}")"
 
 sqlite3 "${FERRUM_SQLITE_PATH}" <<SQL
