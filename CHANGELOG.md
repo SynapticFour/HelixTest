@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Edge fixture uses Ferrum's stream path.** `seed-drs-test-object.sh` writes the access URL `…/api/v1/drs/objects/test-object-1/stream`. The byte stream is a Ferrum API path, not part of DRS; the old `/ga4gh/drs/v1/objects/{id}/stream` alias is deprecated in Ferrum v0.4.x and removed in its next release. Needs Ferrum v0.4.0 or later.
+## [0.2.2] - 2026-12-17
+
+Tag `v0.2.2`. Edge fixture for Ferrum v0.5.0 and later, which serve object bytes only under `/api/v1/drs`. Ferrum's `profile-drs` CI job uses this tag.
+
+### Fixed
+
+- **Edge fixture uses Ferrum's stream path.** `seed-drs-test-object.sh` writes the access URL `…/api/v1/drs/objects/test-object-1/stream`. The byte stream is a Ferrum API path, not part of DRS; the old `/ga4gh/drs/v1/objects/{id}/stream` alias was deprecated in Ferrum v0.4.x and is removed in v0.5.0. Needs Ferrum v0.4.0 or later.
 
 ## [0.2.1] - 2026-12-15
 
