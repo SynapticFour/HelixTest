@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use anyhow::Result;
 use common::config::TestConfig;
-use common::http::HttpClient;
+use common::http::{read_text, HttpClient};
 use common::report::{ComplianceLevel, ServiceKind, ServiceReport, TestCaseResult, TestCategory};
 
 use crate::{level0_http, Features, Mode};
@@ -116,7 +116,7 @@ async fn level2_descriptor_retrieval(cfg: &TestConfig, client: &HttpClient) -> T
                 resp.status()
             );
         }
-        let text = resp.text().await?;
+        let text = read_text(resp).await?;
         if text.trim().is_empty() {
             anyhow::bail!(
                 "Descriptor for tool {} version {} is empty",

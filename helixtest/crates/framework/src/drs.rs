@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use anyhow::Result;
 use common::config::TestConfig;
-use common::http::HttpClient;
+use common::http::{read_text, truncate_for_log, HttpClient};
 use common::report::{ComplianceLevel, ServiceKind, ServiceReport, TestCaseResult, TestCategory};
 use common::spec_source::{SpecCompileResult, SpecSource};
 use common::util::sha256_bytes;
@@ -211,10 +211,11 @@ async fn get_object(client: &HttpClient, url: &str) -> Result<ObjectGet> {
         return Ok(ObjectGet::NotFound { status });
     }
     if !resp.status().is_success() {
-        let text = resp.text().await.unwrap_or_default();
+        let text = read_text(resp).await.unwrap_or_default();
+        let text = truncate_for_log(&text);
         anyhow::bail!("GET {url} failed with HTTP {status}: {text}");
     }
-    let text = resp.text().await?;
+    let text = read_text(resp).await?;
     let value: Value = serde_json::from_str(&text)?;
     Ok(ObjectGet::Json(value))
 }
@@ -510,7 +511,7 @@ async fn checksum_against_bytes(
 }
 
 async fn download_capped(client: &HttpClient, url: &str, limit: usize) -> Result<Vec<u8>> {
-    let resp = client.inner().get(url).send().await?;
+    let resp = client.downloads().get(url).send().await?;
     if !resp.status().is_success() {
         anyhow::bail!(
             "Failed to download DRS object for checksum validation: {}",
@@ -620,7 +621,7 @@ async fn level2_range_request(
 async fn range_protocol(client: &HttpClient, v: &Value) -> Result<()> {
     let access_url = first_access_url(v)?;
     let resp = client
-        .inner()
+        .downloads()
         .get(access_url)
         .header("Range", "bytes=0-1023")
         .send()
