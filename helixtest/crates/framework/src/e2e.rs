@@ -9,7 +9,7 @@
 
 use anyhow::{Context, Result};
 use common::config::TestConfig;
-use common::http::HttpClient;
+use common::http::{read_capped, HttpClient, MAX_DOWNLOAD_BYTES};
 use common::report::{ComplianceLevel, ServiceKind, ServiceReport, TestCaseResult, TestCategory};
 use common::util::{sha256_bytes, test_data_dir};
 use common::workflow::{
@@ -284,11 +284,11 @@ async fn run_e2e_pipeline(cfg: &TestConfig, client: &HttpClient) -> Result<()> {
             anyhow::anyhow!("access_methods[0].access_url.url missing: {}", drs_out_obj)
         })?;
 
-    let resp = client.inner().get(access_url).send().await?;
+    let resp = client.downloads().get(access_url).send().await?;
     if !resp.status().is_success() {
         anyhow::bail!("Failed to download DRS output: {}", resp.status());
     }
-    let bytes = resp.bytes().await?;
+    let bytes = read_capped(resp, MAX_DOWNLOAD_BYTES).await?;
     let actual_checksum = sha256_bytes(&bytes);
 
     let expected_path = test_data_dir()?

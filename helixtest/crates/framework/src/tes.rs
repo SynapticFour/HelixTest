@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 use common::config::TestConfig;
 use common::ga4gh_schemas;
-use common::http::HttpClient;
+use common::http::{read_capped, read_json, HttpClient, MAX_DOWNLOAD_BYTES};
 use common::report::{ComplianceLevel, ServiceKind, ServiceReport, TestCaseResult, TestCategory};
 use common::util::{sha256_bytes, sha256_file_if_fresh, test_data_dir};
 use serde_json::json;
@@ -80,7 +80,7 @@ async fn level1_task_schema(cfg: &TestConfig, client: &HttpClient) -> TestCaseRe
         if !resp.status().is_success() {
             anyhow::bail!("TES task submission failed: {}", resp.status());
         }
-        let v: serde_json::Value = resp.json().await?;
+        let v = read_json(resp).await?;
         ga4gh_schemas::validate_tes_create_task_response(&v)?;
 
         let task_id = v
@@ -161,11 +161,11 @@ async fn level1_task_schema_allowlist(
 }
 
 async fn download_sha256(client: &HttpClient, url: &str) -> Result<String> {
-    let resp = client.get_builder(url).send().await?;
+    let resp = client.download_builder(url).send().await?;
     if !resp.status().is_success() {
         anyhow::bail!("TES output download failed: {}", resp.status());
     }
-    let bytes = resp.bytes().await?;
+    let bytes = read_capped(resp, MAX_DOWNLOAD_BYTES).await?;
     Ok(sha256_bytes(&bytes))
 }
 
@@ -303,7 +303,7 @@ async fn level2_task_lifecycle_and_checksum(
         if !resp.status().is_success() {
             anyhow::bail!("TES task submission failed: {}", resp.status());
         }
-        let v: serde_json::Value = resp.json().await?;
+        let v = read_json(resp).await?;
         let task_id = v
             .get("id")
             .and_then(|x| x.as_str())

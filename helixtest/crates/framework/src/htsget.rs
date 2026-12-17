@@ -10,7 +10,7 @@ use common::ga4gh_schemas::{
     validate_htsget_error, validate_htsget_service_info, validate_htsget_ticket_reads,
     validate_htsget_ticket_variants,
 };
-use common::http::HttpClient;
+use common::http::{read_text, HttpClient};
 use common::report::{ComplianceLevel, ServiceKind, ServiceReport, TestCaseResult, TestCategory};
 use common::util::percent_encode_path_segment;
 use serde_json::Value;
@@ -239,7 +239,9 @@ async fn fetch_json(
         .await
         .map_err(|e| format!("GET {} failed: {}", url, e))?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("read body: {}", e))?;
+    let text = read_text(resp)
+        .await
+        .map_err(|e| format!("read body: {}", e))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| {
         format!(
             "invalid JSON from {}: {} — body prefix: {:.200}",
@@ -265,7 +267,9 @@ async fn fetch_json_post(
         .await
         .map_err(|e| format!("POST {} failed: {}", url, e))?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("read body: {}", e))?;
+    let text = read_text(resp)
+        .await
+        .map_err(|e| format!("read body: {}", e))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| {
         format!(
             "invalid JSON from {}: {} — body prefix: {:.200}",
@@ -349,7 +353,7 @@ async fn level1_get_reads_ticket(base: &str, client: &HttpClient) -> TestCaseRes
         .and_then(|h| h.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let text = match resp.text().await {
+    let text = match read_text(resp).await {
         Ok(t) => t,
         Err(e) => {
             return fail(
@@ -447,7 +451,7 @@ async fn level1_get_variants_ticket(base: &str, client: &HttpClient) -> TestCase
         .and_then(|h| h.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let text = match resp.text().await {
+    let text = match read_text(resp).await {
         Ok(t) => t,
         Err(e) => {
             return fail(
@@ -589,7 +593,7 @@ async fn post_ticket_no_query(
         }
     };
     let status = resp.status();
-    let text = match resp.text().await {
+    let text = match read_text(resp).await {
         Ok(t) => t,
         Err(e) => {
             return fail(
@@ -743,7 +747,7 @@ async fn ferrum_sliced_ticket(
         }
     };
     let status = resp.status();
-    let text = match resp.text().await {
+    let text = match read_text(resp).await {
         Ok(t) => t,
         Err(e) => {
             return fail(
@@ -1127,7 +1131,7 @@ async fn level4_htsget_dataset_auth(base: &str, client: &HttpClient) -> TestCase
         }
     };
     let status = resp.status();
-    let text = match resp.text().await {
+    let text = match read_text(resp).await {
         Ok(t) => t,
         Err(e) => {
             return fail(

@@ -2,7 +2,8 @@
 use crate::logging::init_logging;
 use anyhow::Result;
 use reqwest::header::{HeaderValue, AUTHORIZATION};
-use reqwest::{Client, RequestBuilder, Response};
+use reqwest::redirect::Policy;
+use reqwest::{Client, RequestBuilder, Response, Url};
 use std::sync::OnceLock;
 use std::time::Duration;
 use tokio_retry::strategy::{jitter, ExponentialBackoff};
@@ -13,6 +14,70 @@ const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const GET_RETRY_ATTEMPTS: usize = 2;
 const BODY_LOG_CHARS: usize = 256;
+const MAX_REDIRECTS: usize = 5;
+
+/// Largest body read from an API endpoint. The target is not trusted: without a limit it can
+/// fill the memory of the machine that runs the checks.
+pub const MAX_API_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Largest file read from an `access_url` or output URL to compare a checksum.
+pub const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+
+/// Same scheme, host and port, or the usual step from http to https on one host.
+fn stays_on_target(from: &Url, to: &Url) -> bool {
+    let port = |u: &Url| u.port_or_known_default();
+    let upgrade = from.scheme() == "http"
+        && to.scheme() == "https"
+        && port(from) == Some(80)
+        && port(to) == Some(443);
+    from.host_str() == to.host_str()
+        && (upgrade || (from.scheme() == to.scheme() && port(from) == port(to)))
+}
+
+/// An answer from another server says nothing about the target. A redirect that leaves it is
+/// returned as the 3xx response that it is, so the check fails on the status.
+fn same_target_redirects() -> Policy {
+    Policy::custom(|attempt| {
+        let stays = attempt
+            .previous()
+            .last()
+            .is_some_and(|from| stays_on_target(from, attempt.url()));
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if stays {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+/// Read a body up to `max` bytes. More is an error, and the rest is not read.
+pub async fn read_capped(mut resp: Response, max: usize) -> Result<Vec<u8>> {
+    let too_large = || anyhow::anyhow!("response body is larger than {max} bytes");
+    if resp.content_length().is_some_and(|len| len > max as u64) {
+        return Err(too_large());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if body.len() + chunk.len() > max {
+            return Err(too_large());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+/// Text of an API response, up to [`MAX_API_BODY_BYTES`]. Invalid UTF-8 is replaced.
+pub async fn read_text(resp: Response) -> Result<String> {
+    let body = read_capped(resp, MAX_API_BODY_BYTES).await?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+/// JSON of an API response, up to [`MAX_API_BODY_BYTES`].
+pub async fn read_json(resp: Response) -> Result<serde_json::Value> {
+    let body = read_capped(resp, MAX_API_BODY_BYTES).await?;
+    Ok(serde_json::from_slice(&body)?)
+}
 
 /// Optional Bearer for gateway-host requests only (not third-party access_url downloads).
 /// Set `TEST_BEARER` when Contabo/execution-gate requires Passport on WES/TES.
@@ -77,6 +142,7 @@ fn maybe_bearer(builder: RequestBuilder, url: &str) -> RequestBuilder {
 #[derive(Clone)]
 pub struct HttpClient {
     inner: Client,
+    downloads: Client,
 }
 
 impl Default for HttpClient {
@@ -94,21 +160,41 @@ impl HttpClient {
     /// Build an HTTP client with a custom request timeout (for tests or strict timeouts).
     pub fn with_timeout(timeout: Duration) -> Self {
         let _ = test_bearer();
-        let inner = Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT.min(timeout))
-            .timeout(timeout)
-            .build()
-            .expect("failed to build reqwest client");
-        Self { inner }
+        let build = |redirects: Policy| {
+            Client::builder()
+                .connect_timeout(DEFAULT_CONNECT_TIMEOUT.min(timeout))
+                .timeout(timeout)
+                .redirect(redirects)
+                .build()
+                .expect("failed to build reqwest client")
+        };
+        Self {
+            inner: build(same_target_redirects()),
+            downloads: build(Policy::limited(MAX_REDIRECTS)),
+        }
     }
 
+    /// For requests to the API under test. Does not follow a redirect to another server.
+    /// Read bodies with [`read_text`], [`read_json`] or [`read_capped`].
     pub fn inner(&self) -> &Client {
         &self.inner
+    }
+
+    /// For `access_url`s and output files. Object storage is often on another host and redirects
+    /// there, so redirects are followed. The URL comes from the target: a hostile one can make
+    /// this machine request any address it can reach.
+    pub fn downloads(&self) -> &Client {
+        &self.downloads
     }
 
     /// GET builder with optional `TEST_BEARER` for gateway hosts only.
     pub fn get_builder(&self, url: &str) -> RequestBuilder {
         maybe_bearer(self.inner.get(url), url)
+    }
+
+    /// Like [`Self::downloads`], with optional `TEST_BEARER` for gateway hosts only.
+    pub fn download_builder(&self, url: &str) -> RequestBuilder {
+        maybe_bearer(self.downloads.get(url), url)
     }
 
     /// POST builder with optional `TEST_BEARER` for gateway hosts only.
@@ -120,7 +206,7 @@ impl HttpClient {
     pub async fn get_json(&self, url: &str) -> Result<serde_json::Value> {
         let resp = self.get_with_retry(url).await?;
         let status = resp.status();
-        let text = resp.text().await?;
+        let text = read_text(resp).await?;
         debug!(%url, %status, bytes = text.len(), body_prefix = %truncate_for_log(&text), "GET response");
         if !status.is_success() {
             anyhow::bail!(
@@ -174,7 +260,7 @@ impl HttpClient {
             .send()
             .await?;
         let status = resp.status();
-        let text = resp.text().await?;
+        let text = read_text(resp).await?;
         debug!(
             %url,
             %status,
@@ -203,7 +289,8 @@ impl HttpClient {
     }
 }
 
-fn truncate_for_log(s: &str) -> String {
+/// The first characters of a body, for logs and error texts.
+pub fn truncate_for_log(s: &str) -> String {
     let mut it = s.chars();
     let prefix: String = it.by_ref().take(BODY_LOG_CHARS).collect();
     if it.next().is_some() {
@@ -252,6 +339,95 @@ mod tests {
             "error should indicate timeout or failure: {}",
             err
         );
+    }
+
+    async fn redirecting_to(location: &str) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/start"))
+            .respond_with(ResponseTemplate::new(302).insert_header("Location", location))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn api_requests_do_not_leave_the_target() {
+        let other = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": 1})))
+            .expect(1) // only the download below
+            .mount(&other)
+            .await;
+        let target = redirecting_to(&format!("{}/elsewhere", other.uri())).await;
+        let url = format!("{}/start", target.uri());
+
+        let client = HttpClient::with_timeout(Duration::from_secs(2));
+        let err = client.get_json(&url).await.unwrap_err().to_string();
+        assert!(err.contains("HTTP 302"), "{err}");
+        let file = client.downloads().get(&url).send().await.unwrap();
+        assert!(file.status().is_success());
+    }
+
+    #[tokio::test]
+    async fn redirects_on_the_target_are_followed_but_not_forever() {
+        let server = redirecting_to("/end").await;
+        Mock::given(method("GET"))
+            .and(path("/end"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": 1})))
+            .mount(&server)
+            .await;
+        let client = HttpClient::with_timeout(Duration::from_secs(2));
+        client
+            .get_json(&format!("{}/start", server.uri()))
+            .await
+            .unwrap();
+
+        let circle = redirecting_to("/start").await;
+        let sent = client.inner().get(format!("{}/start", circle.uri()));
+        assert!(sent.send().await.unwrap_err().is_redirect());
+    }
+
+    #[test]
+    fn what_counts_as_the_same_target() {
+        let same =
+            |a: &str, b: &str| stays_on_target(&Url::parse(a).unwrap(), &Url::parse(b).unwrap());
+        assert!(same("http://a.org/x", "http://a.org/y"));
+        assert!(same("http://a.org/x", "https://a.org/x"));
+        assert!(same("https://a.org/x", "https://a.org:443/x"));
+        assert!(!same("https://a.org/x", "http://a.org/x"));
+        assert!(!same("http://a.org/x", "http://b.org/x"));
+        assert!(!same("http://a.org/x", "http://a.org:8080/x"));
+        assert!(!same("http://a.org:8080/x", "https://a.org/x"));
+    }
+
+    #[tokio::test]
+    async fn an_endless_body_is_cut_off() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Chunked, without a length, and without an end.
+        let sender = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]);
+            let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+            stream.write_all(head.as_bytes()).unwrap();
+            let chunk = [b"10000\r\n".as_slice(), &[b'a'; 65536], b"\r\n"].concat();
+            let mut sent = 0_usize;
+            while stream.write_all(&chunk).is_ok() {
+                sent += 65536;
+            }
+            sent
+        });
+        let client = HttpClient::with_timeout(Duration::from_secs(10));
+        let resp = client.inner().get(url).send().await.unwrap();
+        let err = read_text(resp).await.unwrap_err().to_string();
+        assert!(err.contains("larger than"), "{err}");
+        // The runtime closes the connection, so do not block it.
+        let sent = tokio::task::spawn_blocking(|| sender.join().unwrap())
+            .await
+            .unwrap();
+        assert!(sent < 4 * MAX_API_BODY_BYTES, "{sent}");
     }
 
     /// Responds with delay for the first N requests, then 200 immediately (for retry testing).
