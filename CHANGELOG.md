@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
+Tag `v0.2.3`. Security release: results of v0.2.2 and earlier can come from another server than the one that was named. A target that answers API requests with a redirect to another host or port now fails; name the server that answers instead.
+
 ### Security
 
-- **API checks stay on the target.** A redirect to another server is no longer followed: its answer says nothing about the target, and a hostile target could have the runner request internal addresses. The check now fails with the 3xx status. Redirects on the same server and from http to https on the same host still work. Files behind an `access_url` or a TES output URL may redirect anywhere, as object storage does; those URLs come from the target, so do not run HelixTest against a hostile one from a network that matters.
+- **API checks stay on the target.** A redirect to another server is no longer followed. A target could send every check on to a flawless server and pass all DRS checks, or have the runner request internal addresses. The check now fails with the 3xx status. Redirects on the same server and from http to https on the same host still work. Files behind an `access_url` or a TES output URL may redirect anywhere, as object storage does; those URLs come from the target, so do not run HelixTest against a hostile one from a network that matters.
 - **Response bodies are limited**, 16 MiB for API answers and 256 MiB for files in checksum checks. An endless answer could fill the memory of the runner (a test target reached 5 GB).
 
 The sources of the DRS checker changed, so `executed_checker_id` changes.
