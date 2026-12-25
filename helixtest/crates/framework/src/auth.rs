@@ -73,6 +73,10 @@ fn token_only_mode(cfg: &TestConfig) -> bool {
         .unwrap_or(false)
 }
 
+fn has_auth_url(cfg: &TestConfig) -> bool {
+    !cfg.services.auth_url.trim_end_matches('/').is_empty()
+}
+
 pub async fn run_auth_checks(
     _mode: Mode,
     _features: &Features,
@@ -80,7 +84,12 @@ pub async fn run_auth_checks(
     client: &HttpClient,
 ) -> Result<ServiceReport> {
     if token_only_mode(cfg) {
-        let mut tests = vec![level0_auth_url(cfg, client).await];
+        let mut tests = Vec::new();
+        // Without an auth service, the protected endpoints are the API under test and the
+        // Level 0 check comes from them (see `run_token_protected_endpoint_checks`).
+        if has_auth_url(cfg) {
+            tests.push(level0_auth_url(cfg, client).await);
+        }
         tests.extend(run_token_protected_endpoint_checks(cfg, client).await);
         return Ok(ServiceReport {
             service: ServiceKind::Auth,
@@ -199,6 +208,9 @@ async fn run_token_protected_endpoint_checks(
         };
 
         let no_token = req(None).send().await;
+        if !has_auth_url(cfg) {
+            tests.push(level0_protected_endpoint(&endpoint.name, &no_token));
+        }
         tests.push(match no_token {
             Ok(resp) if resp.status().as_u16() == 401 => TestCaseResult::pass(
                 format!("Auth token-only: {} without bearer -> 401", endpoint.name),
@@ -272,6 +284,28 @@ async fn run_token_protected_endpoint_checks(
         });
     }
     tests
+}
+
+/// Level 0 in token-only mode without `auth_url`: the endpoint answered the request without a
+/// bearer. Any status below 500 counts, since 401 is the expected answer; whether it is 401 is
+/// the Level 4 check.
+fn level0_protected_endpoint(
+    endpoint: &str,
+    res: &Result<reqwest::Response, reqwest::Error>,
+) -> TestCaseResult {
+    let name = format!("Auth token-only: {endpoint} reachable");
+    match res {
+        Ok(resp) if !resp.status().is_server_error() => {
+            TestCaseResult::pass(name, ComplianceLevel::Level0, TestCategory::Other)
+        }
+        Ok(resp) => TestCaseResult::fail(
+            name,
+            ComplianceLevel::Level0,
+            TestCategory::Other,
+            format!("Unexpected HTTP status: {}", resp.status()),
+        ),
+        Err(e) => TestCaseResult::fail(name, ComplianceLevel::Level0, TestCategory::Other, e),
+    }
 }
 
 async fn level4_expired_token_rejected(cfg: &TestConfig, client: &HttpClient) -> TestCaseResult {
@@ -475,5 +509,71 @@ mod tests {
         assert_eq!(tests.len(), 1);
         assert_eq!(tests[0].status, common::report::TestStatus::Skip);
         assert!(tests[0].error.as_deref().unwrap_or("").contains("skipped"));
+    }
+
+    fn token_only_cfg(url: String) -> TestConfig {
+        TestConfig {
+            services: common::config::ServiceConfig {
+                wes_url: String::new(),
+                tes_url: String::new(),
+                drs_url: String::new(),
+                trs_url: String::new(),
+                beacon_url: String::new(),
+                auth_url: String::new(),
+                htsget_url: None,
+            },
+            subset: common::config::SubsetConfig::default(),
+            auth_checks: AuthChecksConfig {
+                mode: Some("token-protected-endpoints".into()),
+                protected_endpoints: vec![common::config::ProtectedEndpointConfig {
+                    name: "DRS object".into(),
+                    url,
+                    method: None,
+                    check_invalid_token: None,
+                }],
+                valid_token_env: Some("HELIXTEST_UNSET_BEARER_FOR_TEST".into()),
+                invalid_token: None,
+            },
+        }
+    }
+
+    async fn token_only_report(status: u16) -> ServiceReport {
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(wiremock::ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+        run_auth_checks(
+            Mode::Generic,
+            &Features::default(),
+            &token_only_cfg(format!("{}/objects/x", server.uri())),
+            &HttpClient::new(),
+        )
+        .await
+        .unwrap()
+    }
+
+    /// Issue #55: all executed checks pass, so the service must not stay at Level 0.
+    #[tokio::test]
+    async fn token_only_mode_without_auth_url_can_pass_level_0() {
+        let report = token_only_report(401).await;
+        assert_eq!(report.achieved_level(), ComplianceLevel::Level4);
+    }
+
+    #[tokio::test]
+    async fn token_only_mode_unprotected_endpoint_is_not_level_4() {
+        let report = token_only_report(200).await;
+        assert!(report.achieved_level() < ComplianceLevel::Level4);
+    }
+
+    #[tokio::test]
+    async fn token_only_mode_server_error_stays_level_0() {
+        let report = token_only_report(503).await;
+        assert_eq!(report.achieved_level(), ComplianceLevel::Level0);
+        assert!(report
+            .tests
+            .iter()
+            .any(|t| t.level == ComplianceLevel::Level0
+                && t.status == common::report::TestStatus::Fail));
     }
 }

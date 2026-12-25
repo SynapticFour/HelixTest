@@ -29,7 +29,7 @@ A **service’s achieved level** is the highest level N such that **Level 0 was 
 
 - Example: WES has Level 0 and 1 tests passing, one Level 2 test failing → WES achieved level = 1.
 - Empty or skip-only levels in between do **not** block a higher N (e.g. L0 + L3 with no L1/L2 → level 3).
-- A suite with **only Level 5** tests (no executed Level 0) achieves **Level 0**. Local age checks therefore include an explicit Level 0 “library available” pass. Africa and E2E include Level 0 reachability so `--fail-level 1` can pass when those modules run.
+- A suite with **only Level 5** tests (no executed Level 0) achieves **Level 0**. Local age checks therefore include an explicit Level 0 “library available” pass. Africa and E2E include Level 0 reachability so `--fail-level 1` can pass when those modules run. Token-only auth without `auth_url` takes Level 0 from its protected endpoints: each must answer a request without a bearer with a status below 500.
 - Skip-only Level 4 does not prevent Level 5 from counting once Level 0 passed, and does not pin the service at 3.
 
 ## Overall Level

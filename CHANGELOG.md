@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Token-only auth profiles can pass Level 0** (#55). With `mode = "token-protected-endpoints"` and no `auth_url`, no Level 0 check ran, so the auth service always scored 0 and `--fail-level 1` could never pass. Each protected endpoint now has a Level 0 check: it answers without a bearer, with a status below 500. Profiles with an `auth_url` still use its `/service-info`.
+
 ## [0.2.3] - 2026-12-17
 
 Tag `v0.2.3`. Security release: results of v0.2.2 and earlier can come from another server than the one that was named. A target that answers API requests with a redirect to another host or port now fails; name the server that answers instead.
