@@ -201,7 +201,10 @@ pub async fn run_all(
         let report = match service {
             ServiceKind::Wes => wes::run_wes_checks(mode, &features, &cfg, &client).await?,
             ServiceKind::Tes => tes::run_tes_checks(mode, &features, &cfg, &client).await?,
-            ServiceKind::Drs => drs::run_drs_checks(mode, &features, &cfg, &client).await?,
+            ServiceKind::Drs => {
+                let fixture = drs_fixture(std::env::var("DRS_OBJECT_ID").ok());
+                drs::run_drs_checks_with_fixture(mode, &features, &cfg, &client, &fixture).await?
+            }
             ServiceKind::Trs => trs::run_trs_checks(mode, &features, &cfg, &client).await?,
             ServiceKind::Beacon => {
                 beacon::run_beacon_checks(mode, &features, &cfg, &client).await?
@@ -344,5 +347,28 @@ mod tests {
                 .and_then(|v| v.as_bool()),
             Some(true)
         );
+    }
+}
+
+/// The object the DRS checks read. Servers that assign their own ids cannot offer the default
+/// `test-object-1`, so `DRS_OBJECT_ID` names one that exists there.
+fn drs_fixture(object_id: Option<String>) -> drs::DrsTestFixture {
+    let mut fixture = drs::DrsTestFixture::default();
+    if let Some(id) = object_id.filter(|id| !id.trim().is_empty()) {
+        fixture.object_id = id.trim().to_string();
+    }
+    fixture
+}
+
+#[cfg(test)]
+mod drs_fixture_tests {
+    use super::*;
+
+    #[test]
+    fn the_object_id_can_be_named_and_defaults_otherwise() {
+        assert_eq!(drs_fixture(Some(" 01ABC ".into())).object_id, "01ABC");
+        for unset in [None, Some(String::new())] {
+            assert_eq!(drs_fixture(unset).object_id, drs::DEFAULT_DRS_OBJECT_ID);
+        }
     }
 }
