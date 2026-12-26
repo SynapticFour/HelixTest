@@ -117,6 +117,7 @@ If no TOML config is found, HelixTest uses:
 - `WES_URL`
 - `TES_URL`
 - `DRS_URL`
+- `DRS_OBJECT_ID` (object the DRS checks read; default `test-object-1`)
 - `TRS_URL`
 - `BEACON_URL`
 - `AUTH_URL`

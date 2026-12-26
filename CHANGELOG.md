@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`DRS_OBJECT_ID` names the object that the DRS checks read.** Servers that assign their own ids cannot offer the default `test-object-1`, so the checks were skipped there.
+
 ### Fixed
 
 - **An empty TRS tool list no longer ends the run.** `helixtest` crashed with "index out of bounds" when `/tools`, or the versions of the first tool, returned an empty array, and wrote no report. The descriptor check now fails with a message, and the other services are still tested. The E2E check does the same for a DRS object with an empty `access_methods`.
