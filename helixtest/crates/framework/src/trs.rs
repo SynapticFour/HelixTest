@@ -80,7 +80,9 @@ async fn level2_descriptor_retrieval(cfg: &TestConfig, client: &HttpClient) -> T
         let tools = tools_val
             .as_array()
             .ok_or_else(|| anyhow::anyhow!("TRS /tools must return array"))?;
-        let first_tool = &tools[0];
+        let first_tool = tools
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("TRS must expose at least one tool"))?;
         let tool_id = first_tool
             .get("id")
             .and_then(|v| v.as_str())
@@ -95,7 +97,9 @@ async fn level2_descriptor_retrieval(cfg: &TestConfig, client: &HttpClient) -> T
         let versions = versions_val
             .as_array()
             .ok_or_else(|| anyhow::anyhow!("TRS /tools/{{id}}/versions must return array"))?;
-        let first_version = &versions[0];
+        let first_version = versions
+            .first()
+            .ok_or_else(|| anyhow::anyhow!("TRS tool must expose at least one version"))?;
         let version_id = first_version
             .get("id")
             .and_then(|v| v.as_str())
@@ -134,4 +138,69 @@ async fn level2_descriptor_retrieval(cfg: &TestConfig, client: &HttpClient) -> T
         TestCategory::Interoperability,
         res,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::report::TestStatus;
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn report(tools: serde_json::Value) -> ServiceReport {
+        let server = MockServer::start().await;
+        Mock::given(path("/tools"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(tools))
+            .mount(&server)
+            .await;
+        Mock::given(path("/tools/t1/versions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+            .mount(&server)
+            .await;
+        let cfg = TestConfig {
+            services: common::config::ServiceConfig {
+                wes_url: String::new(),
+                tes_url: String::new(),
+                drs_url: String::new(),
+                trs_url: server.uri(),
+                beacon_url: String::new(),
+                auth_url: String::new(),
+                htsget_url: None,
+            },
+            subset: common::config::SubsetConfig::default(),
+            auth_checks: common::config::AuthChecksConfig::default(),
+        };
+        run_trs_checks(
+            Mode::Generic,
+            &Features::default(),
+            &cfg,
+            &HttpClient::new(),
+        )
+        .await
+        .unwrap()
+    }
+
+    fn descriptor_error(report: &ServiceReport) -> String {
+        let test = report
+            .tests
+            .iter()
+            .find(|t| t.name == "TRS descriptor retrieval")
+            .unwrap();
+        assert_eq!(test.status, TestStatus::Fail);
+        test.error.clone().unwrap_or_default()
+    }
+
+    /// Used to panic, which ended the whole run without a report.
+    #[tokio::test]
+    async fn an_empty_tool_list_is_a_failed_check() {
+        let report = report(serde_json::json!([])).await;
+        assert!(descriptor_error(&report).contains("at least one tool"));
+        assert_eq!(report.tests[0].status, TestStatus::Pass);
+    }
+
+    #[tokio::test]
+    async fn a_tool_without_versions_is_a_failed_check() {
+        let report = report(serde_json::json!([{ "id": "t1" }])).await;
+        assert!(descriptor_error(&report).contains("at least one version"));
+    }
 }

@@ -275,7 +275,9 @@ async fn run_e2e_pipeline(cfg: &TestConfig, client: &HttpClient) -> Result<()> {
         .get("access_methods")
         .and_then(|x| x.as_array())
         .ok_or_else(|| anyhow::anyhow!("DRS output missing access_methods: {}", drs_out_obj))?;
-    let first = &access_methods[0];
+    let first = access_methods
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("DRS output has no access method: {}", drs_out_obj))?;
     let access_url = first
         .get("access_url")
         .and_then(|a| a.get("url"))
