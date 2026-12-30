@@ -53,4 +53,4 @@ The 2026-10 runs against Sapporo, Funnel, the Starter Kit DRS, and beacon2-pi-ap
 
 Exit code `0` means the suite met `--fail-level`. Exit code `1` means failures, or a usage error. `--report table` is the human report. `--report json` is for a job. A Beacon 404 prints the URL and the expected status: start the target before running again.
 
-Live commands are also in [PROVE.md](PROVE.md). The VERIFY command line around this suite is [Helix](https://github.com/SynapticFour/Helix). A GitHub Action that downloads release binaries is [helixtest-action](https://github.com/SynapticFour/helixtest-action). Its default binaries are HelixTest `v0.1.3`. That action does not start Ferrum.
+Live commands are also in [PROVE.md](PROVE.md). The VERIFY command line around this suite is [Helix](https://github.com/SynapticFour/Helix). A GitHub Action that downloads release binaries is [helixtest-action](https://github.com/SynapticFour/helixtest-action). Its default release is in its `action.yml`. That action does not start Ferrum.
