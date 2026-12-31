@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-31
+
+Tag `v0.2.4`.
+
 ### Added
 
 - **`DRS_OBJECT_ID` names the object that the DRS checks read.** Servers that assign their own ids cannot offer the default `test-object-1`, so the checks were skipped there.
