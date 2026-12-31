@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`helixtest --version` says the released version.** Every release up to v0.2.3 called itself 0.1.0, and so did every report made with it. All crates now take one version from the workspace, and a tag that does not match it stops the release.
 - **An empty TRS tool list no longer ends the run.** `helixtest` crashed with "index out of bounds" when `/tools`, or the versions of the first tool, returned an empty array, and wrote no report. The descriptor check now fails with a message, and the other services are still tested. The E2E check does the same for a DRS object with an empty `access_methods`.
 - **Token-only auth profiles can pass Level 0** (#55). With `mode = "token-protected-endpoints"` and no `auth_url`, no Level 0 check ran, so the auth service always scored 0 and `--fail-level 1` could never pass. Each protected endpoint now has a Level 0 check: it answers without a bearer, with a status below 500. Profiles with an `auth_url` still use its `/service-info`.
 

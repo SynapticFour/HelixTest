@@ -32,6 +32,14 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
+      - name: The code carries the version of the tag
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          says="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          [ "v$says" = "$TAG" ] || { echo "::error::tag $TAG, but Cargo.toml says $says"; exit 1; }
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.88.0
 

@@ -5,7 +5,7 @@ This repository follows Semantic Versioning (`MAJOR.MINOR.PATCH`).
 ## Release process
 
 1. Ensure CI is green on `main`.
-2. Update `CHANGELOG.md` with user-visible changes.
+2. Raise `version` under `[workspace.package]` in `Cargo.toml`, run `cargo update -w`, and update `CHANGELOG.md`. A tag that differs from this version stops the release.
 3. Create an annotated tag:
    - `git tag -a vX.Y.Z -m "vX.Y.Z"`
 4. Push the tag:
