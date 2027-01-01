@@ -24,6 +24,7 @@ Start the service first. This tool does not start it.
 [Ferrum](https://github.com/SynapticFour/Ferrum), after `make up` in that repository:
 
 ```bash
+export PATH="$PWD/target/release:$PATH"
 helixtest --all --mode ferrum
 helixtest --all --mode ferrum --only drs
 ```
