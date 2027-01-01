@@ -17,7 +17,7 @@ Anyone implementing or buying a GA4GH API — including Ferrum, including compet
 ```bash
 # No-clone install (Rust 1.88+): see docs/INSTALL.md
 cargo install --git https://github.com/SynapticFour/HelixTest.git \
-  --tag v0.2.3 --locked --bin helixtest
+  --tag v0.2.4 --locked --bin helixtest
 
 git clone https://github.com/SynapticFour/HelixTest.git && cd HelixTest
 make prove
