@@ -11,12 +11,12 @@ Prefer a GitHub Release asset. Fallback: Cargo (Rust 1.88+; libsodium for the wo
 ```bash
 # Linux x86_64 (sha256 next to the asset). 404 → cargo install below.
 curl -fsSL -o helixtest \
-  https://github.com/SynapticFour/HelixTest/releases/download/v0.2.3/helixtest-x86_64-unknown-linux-gnu
+  https://github.com/SynapticFour/HelixTest/releases/download/v0.2.4/helixtest-x86_64-unknown-linux-gnu
 chmod +x helixtest
 
 # Fallback (needs Rust + libsodium-dev / brew libsodium):
 cargo install --git https://github.com/SynapticFour/HelixTest.git \
-  --tag v0.2.3 --locked --bin helixtest
+  --tag v0.2.4 --locked --bin helixtest
 ```
 
 Attach missing assets: Actions → **Release binaries** → `workflow_dispatch` with that tag. `cargo binstall` is not published.
