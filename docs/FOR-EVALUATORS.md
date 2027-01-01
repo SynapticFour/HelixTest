@@ -8,7 +8,7 @@ HelixTest is a Rust suite. The command is `helixtest`. You point it at a GA4GH A
 
 `make prove` checks this repository with no server: workspace tests, an SPDX check, and a release build of the CLI. Four tests that need a live target are ignored. `make test-live` runs them, and only when someone asks. A passing run is this project's own check. It is not an official GA4GH certification. Registry: TOOL-HELIXTEST-STATUS-001, HELIXTEST-MATURITY-001.
 
-The public stage is Early use. Early use is not general availability. The latest published release tag is `v0.1.4`; `git rev-parse v0.1.4^{commit}` prints its commit. The tag is the release lineage. The default branch can be ahead of it.
+The public stage is Early use. Early use is not general availability. The newest version is on the [releases page](https://github.com/SynapticFour/HelixTest/releases). The default branch can be ahead of it.
 
 ## What it checks
 
